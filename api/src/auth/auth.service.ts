@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { AuthTokenType, UserRole, UserStatus } from '@prisma/client';
+import { AuthTokenType, Prisma, UserRole, UserStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -73,6 +73,7 @@ export class AuthService {
         displayName: dto.displayName.trim(),
         role: UserRole.MEMBER,
         status: UserStatus.PENDING_VERIFICATION,
+        ...(dto.acceptedPolicyVersion ? { policyVersion: dto.acceptedPolicyVersion.trim(), policyAcceptedAt: new Date() } : {}),
         profile: { create: {
           categoryId: dto.categoryId,
           subcategoryId: dto.subcategoryId,
@@ -87,6 +88,8 @@ export class AuthService {
 
     await this.createAndSendToken(user.id, user.email, AuthTokenType.EMAIL_VERIFICATION, EMAIL_TOKEN_TTL_MS);
     await this.writeAudit(user.id, 'AUTH_REGISTERED', 'User', user.id);
+    // The acceptance record the policy asks for: who, when (the audit time), which version, which event.
+    if (dto.acceptedPolicyVersion) await this.writeAudit(user.id, 'POLICY_ACCEPTED', 'User', user.id, { version: dto.acceptedPolicyVersion.trim(), role: UserRole.MEMBER, statements: ['terms', 'privacy'] });
     return { message: 'Account created. Check your email for a verification link before signing in.' };
   }
 
@@ -305,9 +308,9 @@ export class AuthService {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  private async writeAudit(actorId: string, action: string, entityType: string, entityId: string): Promise<void> {
+  private async writeAudit(actorId: string, action: string, entityType: string, entityId: string, metadata?: Prisma.InputJsonValue): Promise<void> {
     try {
-      await this.prisma.auditLog.create({ data: { actorId, action, entityType, entityId } });
+      await this.prisma.auditLog.create({ data: { actorId, action, entityType, entityId, ...(metadata ? { metadata } : {}) } });
     } catch (error) {
       // Authentication must not fail because audit logging is temporarily unavailable.
       this.logger.error(`Audit write failed for ${action}; investigate database health.`, error instanceof Error ? error.stack : undefined);

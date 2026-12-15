@@ -50,9 +50,9 @@ export class DiscussionsService {
   }
 
   async create(user: AuthenticatedUser, input: { topicId: string; title: string; message: string }) {
-    if (user.role !== UserRole.MEMBER) throw new ForbiddenException('Only member accounts can start a counselling discussion.');
+    if (user.role !== UserRole.MEMBER) throw new ForbiddenException('Only member accounts can start a mentoring discussion.');
     const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, isActive: true } });
-    if (!topic) throw new BadRequestException('The selected counselling topic is unavailable.');
+    if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
     return this.prisma.$transaction(async tx => {
       const discussion = await tx.discussion.create({ data: { creatorId: user.id, topicId: topic.id, title: input.title.trim(), status: DiscussionStatus.OPEN } });
       await tx.discussionMessage.create({ data: { discussionId: discussion.id, authorId: user.id, body: input.message.trim() } });
@@ -74,7 +74,7 @@ export class DiscussionsService {
         await tx.discussion.update({ where: { id: discussion.id }, data: { status: DiscussionStatus.ASSIGNED } });
         const assignedCounsellor = await tx.counsellorProfile.findUnique({ where: { id: candidates[0].id }, select: { userId: true } });
         if (assignedCounsellor) {
-          await tx.userNotification.create({ data: { userId: assignedCounsellor.userId, title: 'New counselling discussion', body: `A member has started a discussion about ${topic.name}.`, type: 'DISCUSSION' } });
+          await tx.userNotification.create({ data: { userId: assignedCounsellor.userId, title: 'New mentoring discussion', body: `A member has started a discussion about ${topic.name}.`, type: 'DISCUSSION' } });
           const activeAfterAssignment = await tx.discussionAssignment.count({ where: { counsellorId: candidates[0].id, releasedAt: null, discussion: { status: { in: [DiscussionStatus.ASSIGNED, DiscussionStatus.IN_PROGRESS, DiscussionStatus.WAITING_FOR_MEMBER] } } } });
           if (activeAfterAssignment >= 5) await tx.counsellorProfile.update({ where: { id: candidates[0].id }, data: { availability: CounsellorAvailability.BUSY } });
         }

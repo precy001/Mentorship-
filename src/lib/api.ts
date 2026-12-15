@@ -306,6 +306,8 @@ export async function apiRegister(input: {
   nin: string;
   categoryId: string;
   subcategoryId: string;
+  /** The policy version the person accepted at sign-up (both statements ticked). */
+  acceptedPolicyVersion: string;
 }) {
   return apiRequest<{ message: string }>("/auth/register", {
     method: "POST",

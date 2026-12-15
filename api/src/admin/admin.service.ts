@@ -292,7 +292,7 @@ export class AdminService {
     if (affectedAppointments.length) {
       await tx.appointment.updateMany({ where: { id: { in: affectedAppointments.map(item => item.id) } }, data: { status: AppointmentStatus.CANCELLED } });
       for (const appointment of affectedAppointments) {
-        await tx.userNotification.create({ data: { userId: appointment.memberId, title: 'Appointment cancelled', body: `Your ${appointment.topic?.name || 'counselling'} appointment was cancelled because the assigned mentor is no longer available. Please request another session.`, type: 'APPOINTMENT' } });
+        await tx.userNotification.create({ data: { userId: appointment.memberId, title: 'Appointment cancelled', body: `Your ${appointment.topic?.name || 'mentoring'} appointment was cancelled because the assigned mentor is no longer available. Please request another session.`, type: 'APPOINTMENT' } });
       }
     }
     await tx.counsellorProfile.update({ where: { id: counsellorId }, data: { availability: CounsellorAvailability.OFFLINE } });
@@ -343,7 +343,7 @@ export class AdminService {
     if (user && user.role !== UserRole.MEMBER && user.role !== UserRole.COUNSELLOR) throw new ConflictException('This email belongs to an administrator account.');
     const uniqueTopicIds = [...new Set(topicIds)];
     const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: uniqueTopicIds }, isActive: true }, select: { id: true } });
-    if (!uniqueTopicIds.length || topics.length !== uniqueTopicIds.length) throw new BadRequestException('Select at least one valid active counselling topic.');
+    if (!uniqueTopicIds.length || topics.length !== uniqueTopicIds.length) throw new BadRequestException('Select at least one valid active mentoring topic.');
     const rawToken = randomBytes(32).toString('base64url');
     const tokenHash = createHash('sha256').update(rawToken).digest('hex');
     await this.prisma.counsellorInvitation.updateMany({ where: { email, acceptedAt: null }, data: { acceptedAt: new Date() } });
@@ -379,7 +379,7 @@ export class AdminService {
     if (!phoneNumber) throw new BadRequestException('Enter a valid WhatsApp number, for example 0803 123 4567 or +234 803 123 4567.');
     const requested = [...new Set(input.topicIds ?? [])];
     const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: requested }, isActive: true }, select: { id: true } });
-    if (!requested.length || topics.length !== requested.length) throw new BadRequestException('Select at least one valid active counselling topic.');
+    if (!requested.length || topics.length !== requested.length) throw new BadRequestException('Select at least one valid active mentoring topic.');
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const recent = await this.prisma.counsellorInvitation.count({ where: { invitedById: actor.id, channel: 'WHATSAPP', createdAt: { gte: since } } });
     if (recent >= AdminService.WHATSAPP_INVITES_PER_DAY) throw new BadRequestException(`You can send up to ${AdminService.WHATSAPP_INVITES_PER_DAY} WhatsApp invitations a day. Please try again tomorrow.`);
@@ -434,7 +434,7 @@ export class AdminService {
         const consumed = await tx.counsellorInvitation.updateMany({ where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { acceptedAt: new Date(), acceptedById: user.id } });
         if (consumed.count !== 1) throw new BadRequestException('This invitation has already been used or expired.');
         const admins = await tx.user.findMany({ where: { role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] }, status: UserStatus.ACTIVE }, select: { id: true } });
-        for (const admin of admins) await createNotification(tx, admin.id, 'Mentor request to review', `${user.email} accepted a mentor invitation shared on WhatsApp. Approve or decline it in Admin > Counselling.`, 'COUNSELLOR');
+        for (const admin of admins) await createNotification(tx, admin.id, 'Mentor request to review', `${user.email} accepted a mentor invitation shared on WhatsApp. Approve or decline it in Admin > Mentoring.`, 'COUNSELLOR');
         await createNotification(tx, invitation.invitedById, 'Invitation accepted', `${user.email} accepted your mentor invitation. An administrator will review it.`, 'COUNSELLOR');
         await createNotification(tx, user.id, 'Request sent for approval', 'Thank you. An administrator will review your mentor request. You will be notified here when it is approved.', 'COUNSELLOR');
         await tx.auditLog.create({ data: { actorId: user.id, action: 'COUNSELLOR_INVITATION_ACCEPTED_PENDING', entityType: 'CounsellorInvitation', entityId: invitation.id, metadata: { invitedById: invitation.invitedById } } });
@@ -546,7 +546,7 @@ export class AdminService {
       const assignment = await tx.discussionAssignment.create({ data: { discussionId, counsellorId: candidates[0].id, assignedByRule: 'ADMIN_MANUAL_AUTO', } });
       await tx.discussion.update({ where: { id: discussionId }, data: { status: 'ASSIGNED' } });
       const counsellor = await tx.counsellorProfile.findUnique({ where: { id: candidates[0].id }, select: { userId: true } });
-      if (counsellor) await tx.userNotification.create({ data: { userId: counsellor.userId, title: 'New counselling discussion', body: `A discussion about ${discussion.topic.name} has been assigned to you.`, type: 'DISCUSSION' } });
+      if (counsellor) await tx.userNotification.create({ data: { userId: counsellor.userId, title: 'New mentoring discussion', body: `A discussion about ${discussion.topic.name} has been assigned to you.`, type: 'DISCUSSION' } });
       await tx.userNotification.create({ data: { userId: discussion.creatorId, title: 'Mentor assigned', body: `A mentor has been assigned to your ${discussion.topic.name} discussion.`, type: 'DISCUSSION' } });
       await tx.auditLog.create({ data: { actorId: actor.id, action: 'DISCUSSION_AUTO_ASSIGNED', entityType: 'Discussion', entityId: discussionId, metadata: { counsellorId: candidates[0].id } } });
       const activeCount = await tx.discussionAssignment.count({ where: { counsellorId: candidates[0].id, releasedAt: null, discussion: { status: { in: ['ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_MEMBER'] } } } });

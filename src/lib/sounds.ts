@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { restartingPlayer, type PlayerLike } from "./soundPlayer";
+import { restartingPlayer, type PlayerLike, type RestartingPlayer } from "./soundPlayer";
 
 /**
  * Conversation sounds: a short "drop" when your message is sent, and a softer pop when a reply arrives while the
@@ -12,12 +12,13 @@ import { restartingPlayer, type PlayerLike } from "./soundPlayer";
  *   fails once, is remembered, and the app simply stays silent instead of crashing.
  * - `playsInSilentMode: false`: no sound when the phone is on silent or vibrate (iPhone switch, Android ringer).
  * - `mixWithOthers`: never pauses or ducks the person's music or a call; these are UI sounds, not media.
- * - People can turn conversation sounds off; the choice is kept on this phone.
+ * - People can turn conversation sounds off; the choice is kept on this phone. Turning them off, or leaving the
+ *   conversation, also stops any sound that is still playing.
  */
 
 export type SoundName = "sent" | "received";
 
-type Player = { play(): Promise<void> };
+type Player = RestartingPlayer;
 
 const PREFERENCE_KEY = "mentorship.conversationSounds";
 
@@ -38,7 +39,7 @@ function load(): Record<SoundName, Player> | null {
     const sent = audio.createAudioPlayer(require("../../assets/sounds/message-sent.wav"));
     const received = audio.createAudioPlayer(require("../../assets/sounds/message-received.wav"));
     received.volume = 0.8;
-    // Each play starts from the beginning (see soundPlayer.ts: without this, every second sound was silent).
+    // One play per request, from the beginning, and never a loop (see soundPlayer.ts).
     players = { sent: restartingPlayer(sent as unknown as PlayerLike), received: restartingPlayer(received as unknown as PlayerLike) };
   } catch {
     players = null; // this app build has no audio module: stay silent
@@ -54,6 +55,14 @@ export function playSound(name: SoundName): void {
   void player.play().catch(() => { /* a sound is never worth an error */ });
 }
 
+/** Stops any conversation sound that is playing (leaving the conversation, turning sounds off). */
+export function stopSounds(): void {
+  if (!players) return;
+  for (const player of Object.values(players)) {
+    try { player.stop(); } catch { /* nothing to stop */ }
+  }
+}
+
 /** Loads the sounds ahead of time (e.g. when a conversation opens) so the first one plays without delay. */
 export function preloadSounds(): void {
   if (enabled) load();
@@ -66,6 +75,7 @@ export function soundsEnabled(): boolean {
 export function setEnabled(value: boolean, persist = true): void {
   if (enabled === value) return;
   enabled = value;
+  if (!value) stopSounds();
   if (persist) void AsyncStorage.setItem(PREFERENCE_KEY, value ? "on" : "off").catch(() => {});
   listeners.forEach((listener) => listener());
 }

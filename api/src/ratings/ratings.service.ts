@@ -24,7 +24,7 @@ export class RatingsService {
     try {
       return await this.prisma.counsellorRating.create({ data: { authorId: user.id, counsellorId, discussionId: input.discussionId, appointmentId: input.appointmentId, score: input.score, feedback: input.feedback?.trim() || null } });
     } catch (error) {
-      if ((error as { code?: string })?.code === 'P2002') throw new ConflictException('You have already rated this counselling session.');
+      if ((error as { code?: string })?.code === 'P2002') throw new ConflictException('You have already rated this mentoring session.');
       throw error;
     }
   }

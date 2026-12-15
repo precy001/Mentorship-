@@ -13,6 +13,11 @@ export class RegisterDto {
   @IsString({ message: 'Choose your LGA.' }) @MinLength(1, { message: 'Choose your LGA.' }) @MaxLength(100) lga!: string;
   @IsString({ message: 'Choose your LCDA.' }) @MinLength(1, { message: 'Choose your LCDA.' }) @MaxLength(120) lcda!: string;
   @IsOptional() @IsString() @MaxLength(180) school?: string;
+  /**
+   * The policy version accepted at sign-up (the app requires both statements to be ticked first). Optional here so
+   * an app that has not yet received the update can still register; recorded when present.
+   */
+  @IsOptional() @IsString() @MaxLength(20) acceptedPolicyVersion?: string;
   /** Required. Stored with the profile; not verified against NIMC. */
   @NormalizeNin() @IsString({ message: NIN_MESSAGE }) @Matches(NIN_PATTERN, { message: NIN_MESSAGE }) nin!: string;
 }

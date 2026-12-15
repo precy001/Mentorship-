@@ -99,7 +99,17 @@ export default function FeatureScreen() {
     const calendarDateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && start.getFullYear() === year && start.getMonth() === month - 1 && start.getDate() === day;
     const end = new Date(start.getTime() + 45 * 60 * 1000);
     if (!calendarDateValid || !Number.isFinite(start.getTime()) || start <= new Date()) return AppAlert.alert("Choose a valid time", "Appointments must be requested for a real future date and time.");
-    try { setSaving(true); await apiCreateAppointment({ topicId: selectedTopicId, startsAt: start.toISOString(), endsAt: end.toISOString(), notes: note.trim() || undefined }); setNote(""); const items = await apiListAppointments(); setAppointments(items); await app.refreshAccountData(); AppAlert.alert("Appointment requested", "Your request has been sent. It will appear as requested until the mentor confirms it."); }
+    try {
+      setSaving(true);
+      const created = await apiCreateAppointment({ topicId: selectedTopicId, startsAt: start.toISOString(), endsAt: end.toISOString(), notes: note.trim() || undefined });
+      setNote("");
+      // The request is saved: show it straight away, confirm, then refresh the lists quietly. A failed refresh must
+      // not say "Appointment not requested" (that made people request the same appointment twice).
+      setAppointments(current => [created, ...current.filter(item => item.id !== created.id)]);
+      AppAlert.alert("Appointment requested", "Your request has been sent. It will appear as requested until the mentor confirms it.");
+      void apiListAppointments().then(setAppointments).catch(() => {});
+      void app.refreshAccountData().catch(() => {});
+    }
     catch (error) { AppAlert.alert("Appointment not requested", error instanceof Error ? error.message : "Please choose another time."); }
     finally { setSaving(false); }
   };
@@ -142,15 +152,15 @@ export default function FeatureScreen() {
     <BackLink />
     <Heading title={title} subtitle={slug === "ai" ? "Automated guidance is not a substitute for a qualified human mentor." : undefined} />
 
-    {slug === "ai" && <EmptyState icon="chatbubbles-outline" title="Automated counselling is not available yet" message="We do not provide simulated AI conversations. You can start a private discussion with a human mentor or request an appointment." actionLabel="Talk to a human mentor" onAction={() => router.push("/(student)/counselling")} />}
+    {slug === "ai" && <EmptyState icon="chatbubbles-outline" title="Automated mentoring is not available yet" message="We do not provide simulated AI conversations. You can start a private discussion with a human mentor or request an appointment." actionLabel="Talk to a human mentor" onAction={() => router.push("/(student)/counselling")} />}
 
     {slug === "booking" && <>
       <Card style={{ gap: 14 }}>
-        <Heading title="Request a counselling session" small subtitle="Select a topic and a future time. A suitable mentor will be assigned based on topic and availability." />
+        <Heading title="Request a mentoring session" small subtitle="Select a topic and a future time. A suitable mentor will be assigned based on topic and availability." />
         <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>Topic</Text>
         <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
           {bookingTopics.map(item => <OptionCard key={item.id} title={item.name} description={item.description} selected={selectedTopicId === item.id} onPress={() => setSelectedTopicId(item.id)} />)}
-          {!bookingTopics.length ? <Text style={{ color: colors.muted }}>No counselling topics are currently available.</Text> : null}
+          {!bookingTopics.length ? <Text style={{ color: colors.muted }}>No mentoring topics are currently available.</Text> : null}
         </View>
         <DatePickerField label="Appointment date" value={date} onChange={setDate} minDate={toDateString(new Date())} maxDate={`${new Date().getFullYear() + 2}-12-31`} required />
         <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>Start time</Text>
@@ -161,7 +171,7 @@ export default function FeatureScreen() {
       <SectionHeader title="Your appointments" />
       {appointments.length ? appointments.map(item => <Card key={item.id}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, flex: 1 }}>{item.topic?.name || "Counselling"}</Text>
+          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, flex: 1 }}>{item.topic?.name || "Mentoring"}</Text>
           <Pill label={humanize(item.status)} tone={appointmentTone(item.status)} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name="calendar-outline" size={16} color={colors.muted} /><Text style={{ color: colors.ink, flex: 1 }}>{formatTimeRange(item.startsAt, item.endsAt)}</Text></View>
@@ -286,7 +296,7 @@ export default function FeatureScreen() {
       </Card>)}
       <SectionHeader title="Appointment history" />
       {appointments.map(item => { const submitted = myRatings.find(rating => rating.appointmentId === item.id); return <Card key={item.id}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}><Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }}>{item.topic?.name || "Counselling"}</Text><Pill label={humanize(item.status)} tone={appointmentTone(item.status)} /></View>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}><Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }}>{item.topic?.name || "Mentoring"}</Text><Pill label={humanize(item.status)} tone={appointmentTone(item.status)} /></View>
         <Text style={{ color: colors.muted }}>{formatDateTime(item.startsAt)}</Text>
         {item.status === "COMPLETED" && (submitted ? <Text style={{ color: colors.primary, fontWeight: "700" }}>Rating submitted · {submitted.score}/5 · {submitted.moderationStatus.toLowerCase()}</Text> : <>
           <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>How was this session?</Text>
@@ -297,7 +307,7 @@ export default function FeatureScreen() {
       {!records.length && !appointments.length ? <EmptyState icon="time-outline" title="Nothing here yet" message="Your completed activities and appointments will appear here." /> : null}
     </>}
 
-    {slug === "discussion" && <EmptyState icon="chatbubble-ellipses-outline" title="Private discussions have moved to Counselling" actionLabel="Open counselling" onAction={() => router.push("/(student)/counselling")} />}
+    {slug === "discussion" && <EmptyState icon="chatbubble-ellipses-outline" title="Private discussions have moved to Mentoring" actionLabel="Open mentoring" onAction={() => router.push("/(student)/counselling")} />}
 
     {slug === "saved" && <>
       <SectionHeader title="Saved resources" />
@@ -322,7 +332,7 @@ export default function FeatureScreen() {
         ["Why can’t I see some grants or scholarships?", "Each opportunity is published for a particular group (for example students, or business owners and artisans). You see the ones that match the membership category in your profile. You can change your category under Profile."],
         ["Are scholarships verified?", "Opportunities are published by Mentorship+ administrators. Confirm eligibility and deadlines directly with the provider before applying."],
         ["Can mentors see my journal?", "Your private wellbeing entries are tied to your account and are not included in general administrator analytics or mentor discussion access."],
-        ["Is automated AI counselling available?", "No. This build does not simulate AI conversations. You can contact a human mentor through the counselling feature."]
+        ["Is automated AI mentoring available?", "No. This build does not simulate AI conversations. You can contact a human mentor through the mentoring feature."]
       ].map(([q, a]) => <Card key={q} style={{ gap: 6 }}><Text accessibilityRole="header" style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>{q}</Text><Text style={{ color: colors.muted, lineHeight: 21 }}>{a}</Text></Card>)}
     </>}
 

@@ -18,7 +18,7 @@ export class AccountLookupDto {
 
 export class CounsellorInvitationDto {
   @NormalizeEmail() @IsEmail({}, { message: 'Enter a valid email address.' }) email!: string;
-  @IsArray({ message: 'Select at least one counselling topic.' }) @IsString({ each: true }) topicIds!: string[];
+  @IsArray({ message: 'Select at least one mentoring topic.' }) @IsString({ each: true }) topicIds!: string[];
 }
 export class AccountStatusDto {
   @IsIn(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status!: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';

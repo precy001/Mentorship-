@@ -4,7 +4,7 @@ import { AppAlert } from "@/src/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { Screen, Heading, Card, Button, Field, Pill, BackLink, LoadingBlock, EmptyState, StarRating, KEYBOARD_BEHAVIOR } from "@/src/components/UI";
+import { Screen, Heading, Card, Button, Field, Pill, BackLink, LoadingBlock, EmptyState, StarRating, KEYBOARD_BEHAVIOR, useKeyboardVisible } from "@/src/components/UI";
 import { colors } from "@/src/lib/theme";
 import { discussionIsClosed, discussionTone, formatDateTime, formatTime, humanize, pluralize } from "@/src/lib/format";
 import { useApp } from "@/src/context/AppContext";
@@ -13,7 +13,7 @@ import {
   conversationSignature, makeClientId, markedSeen, mergeMessages, newIncoming, nextPollDelay, PendingMessage, Receipt, RECEIPT_LABEL,
   receiptFor, stillPending, unseenFromOtherSide, withMessage,
 } from "@/src/lib/receipts";
-import { playSound, preloadSounds, useConversationSounds } from "@/src/lib/sounds";
+import { playSound, preloadSounds, stopSounds, useConversationSounds } from "@/src/lib/sounds";
 
 const MESSAGE_MAX = 5000;
 type Conversation = DiscussionRecord & { messages: DiscussionMessage[] };
@@ -32,6 +32,7 @@ export default function DiscussionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const app = useApp();
   const insets = useSafeAreaInsets();
+  const keyboardOpen = useKeyboardVisible();
   const scrollRef = useRef<ScrollView>(null);
   const [discussion, setDiscussion] = useState<Conversation | null>(null);
   const [message, setMessage] = useState("");
@@ -84,9 +85,12 @@ export default function DiscussionDetail() {
       setPending(current => stillPending(current, value.messages));
       void acknowledgeSeen(value);
       if (app.user?.role === "member") {
-        const ratings = await apiMyRatings();
-        const existing = ratings.find(item => item.discussionId === String(id));
-        if (existing) { setExistingRating(existing); setRatingSent(true); }
+        // Only decides whether to show the rating form. If it fails, the conversation still opens without an error.
+        try {
+          const ratings = await apiMyRatings();
+          const existing = ratings.find(item => item.discussionId === String(id));
+          if (existing) { setExistingRating(existing); setRatingSent(true); }
+        } catch { /* the rating form shows; the server refuses a second rating */ }
       }
     }
     catch (error) { AppAlert.alert("Discussion unavailable", error instanceof Error ? error.message : "You may not have access to this discussion."); }
@@ -106,7 +110,8 @@ export default function DiscussionDetail() {
       const incoming = previous ? newIncoming(previous.messages, latest.messages, me) : [];
       if (incoming.length) {
         lastActivity.current = Date.now();
-        playSound("received");
+        // Only while the conversation is on screen (a check can finish just after you leave it).
+        if (focused.current) playSound("received");
       }
       setDiscussion(current => {
         if (!current) return latest;
@@ -128,7 +133,8 @@ export default function DiscussionDetail() {
     // Coming back to this screen, or the app returning to the foreground, checks at once.
     void acknowledgeSeen(discussionRef.current);
     const subscription = AppState.addEventListener("change", state => { if (state === "active") void poll(); });
-    return () => { focused.current = false; cancelled = true; if (timer) clearTimeout(timer); subscription.remove(); };
+    // Leaving the conversation (or opening another screen on top of it) silences any sound still playing.
+    return () => { focused.current = false; cancelled = true; if (timer) clearTimeout(timer); subscription.remove(); stopSounds(); };
   }, [poll, acknowledgeSeen]));
   const [pulling, setPulling] = useState(false);
   const onPull = async () => { setPulling(true); try { await poll(); } finally { setPulling(false); } };
@@ -160,7 +166,7 @@ export default function DiscussionDetail() {
         lastActivity.current = Date.now();
         setDiscussion(current => (current ? { ...current, messages: withMessage(current.messages, { ...saved, clientId: saved.clientId ?? item.clientId }) } : current));
         setPending(current => current.filter(entry => entry.clientId !== item.clientId));
-        playSound("sent");
+        if (focused.current) playSound("sent");
         // Check at once (as before): a counsellor's first reply moves the status to "In progress".
         void poll();
         void app.refreshAccountData();
@@ -218,7 +224,9 @@ export default function DiscussionDetail() {
   const isMember = app.user?.role === "member";
   const canSend = !!message.trim();
 
-  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={KEYBOARD_BEHAVIOR}>
+  // With the message box docked, this wrapper lifts it above the keyboard. A closed discussion has no message box,
+  // so the screen handles the keyboard itself (for the rating form) and this wrapper stays out of the way.
+  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={KEYBOARD_BEHAVIOR} enabled={!closed}>
     <Screen scrollRef={scrollRef} style={{ gap: 14 }} onRefresh={onPull} refreshing={pulling} dockedFooter={!closed}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <BackLink />
@@ -311,7 +319,8 @@ export default function DiscussionDetail() {
       {ratingSent && !existingRating ? <Pill label="Rating submitted" tone="green" /> : null}
     </Screen>
 
-    {!closed ? <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line }}>
+    {/* While typing, the box sits right on the keyboard; otherwise it clears the phone's bottom edge. */}
+    {!closed ? <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: keyboardOpen ? 10 : Math.max(insets.bottom, 10), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line }}>
       <TextInput
         value={message}
         onChangeText={setMessage}

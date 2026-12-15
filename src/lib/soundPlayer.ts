@@ -1,11 +1,15 @@
 /**
- * Plays a short sound from the start, every time. Kept free of React Native so it can be unit tested.
+ * Plays a short sound from the start, once per request. Kept free of React Native so it can be unit tested.
  *
- * Why this exists: after a sound finishes, the audio player stays at the end. Rewinding (`seekTo(0)`) takes a
- * moment, so pressing play straight after asking for the rewind started at the end, which is silence: every
- * second message was silent. Now the player is rewound as soon as a sound finishes (so the next one starts
- * instantly), and before playing it waits for the rewind if the player isn't at the start yet. Plays go through a
- * queue, so two quick messages can't mix up one's rewind with the other's play.
+ * Two platform behaviours shape this:
+ * - After a sound finishes, the player stays at the end; playing from there is silence. So each play rewinds first,
+ *   and waits for the rewind (it takes a moment) before pressing play.
+ * - On Android the player still "wants to play" after it finishes. Rewinding a player in that state starts it
+ *   again by itself. An earlier version rewound after every finish, which on Android restarted the sound, which
+ *   finished and rewound again: an endless loop that ignored the mute button and leaving the chat. So now the
+ *   player is always paused before it is rewound, nothing happens when a sound finishes, and play() is the only
+ *   thing that starts a sound.
+ * As a last safety net, a sound that starts without being asked for is stopped straight away.
  */
 
 /** The parts of an expo-audio player this needs. */
@@ -15,28 +19,42 @@ export type PlayerLike = {
   seekTo(seconds: number): Promise<void>;
   readonly currentTime: number;
   readonly playing: boolean;
-  addListener?(event: "playbackStatusUpdate", listener: (status: { didJustFinish?: boolean }) => void): unknown;
+  addListener?(event: "playbackStatusUpdate", listener: (status: { playing?: boolean; didJustFinish?: boolean }) => void): unknown;
 };
 
-/** Anything past this (in seconds) counts as "not at the start". */
-const START_TOLERANCE = 0.01;
+/** How long after play() a "playing" report counts as expected. Longer than any sound we play. */
+const EXPECTED_MS = 1500;
 
-export function restartingPlayer(player: PlayerLike): { play(): Promise<void> } {
+export type RestartingPlayer = { play(): Promise<void>; stop(): void };
+
+export function restartingPlayer(player: PlayerLike, now: () => number = Date.now): RestartingPlayer {
   let queue: Promise<void> = Promise.resolve();
-  const enqueue = (task: () => Promise<void> | void) => {
-    queue = queue.then(task).catch(() => {});
-    return queue;
-  };
+  let requestedAt = -Infinity;
+  let stopped = false;
+  const halt = () => { try { player.pause(); } catch { /* already stopped */ } };
   try {
     player.addListener?.("playbackStatusUpdate", (status) => {
-      if (status?.didJustFinish) void enqueue(() => player.seekTo(0));
+      // A sound playing that nobody asked for (or after stop()) is switched off.
+      if (status?.playing && (stopped || now() - requestedAt > EXPECTED_MS)) halt();
     });
-  } catch { /* no status events: the check before each play still rewinds */ }
+  } catch { /* no status events on this platform: the steps below still prevent a loop */ }
   return {
-    play: () => enqueue(async () => {
-      if (player.playing) player.pause();
-      if (player.currentTime > START_TOLERANCE) await player.seekTo(0);
-      player.play();
-    }),
+    play: () => {
+      stopped = false;
+      queue = queue.then(async () => {
+        if (stopped) return;
+        requestedAt = now();
+        halt(); // never rewind a player that wants to play: on Android that restarts it
+        await player.seekTo(0);
+        if (stopped) return;
+        requestedAt = now();
+        player.play();
+      }).catch(() => {});
+      return queue;
+    },
+    stop: () => {
+      stopped = true;
+      halt();
+    },
   };
 }

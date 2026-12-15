@@ -1,28 +1,132 @@
 import React from "react";
-import { Text, View } from "react-native";
-import { Screen, Heading, BackLink, Card, IconBadge } from "@/src/components/UI";
+import { Pressable, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { Screen, Heading, BackLink, Card, ListGroup, ListRow, EmptyState, type IconName } from "@/src/components/UI";
 import { colors } from "@/src/lib/theme";
 import { leaveScreen } from "@/src/lib/routes";
 import { useApp } from "@/src/context/AppContext";
+import { POLICY_SUBTITLE, POLICY_TITLE, policyParts, versionLine, type PolicyBlock, type PolicyPart } from "@/src/lib/policyDocument";
+
+const ICONS: Record<string, IconName> = {
+  terms: "document-text-outline",
+  privacy: "lock-closed-outline",
+  "mentor-code": "ribbon-outline",
+  "mentee-code": "school-outline",
+  "acceptable-use": "people-outline",
+  safeguarding: "shield-checkmark-outline",
+  complaints: "chatbox-ellipses-outline",
+  governance: "briefcase-outline",
+  consent: "checkbox-outline",
+};
 
 /**
- * Policy & Guidelines. Intentionally empty for now: the content is still being written. The screen exists so the
- * links to it are in place everywhere; when the text is ready it goes here (or is loaded from the server, so it
- * can change without an app update).
+ * Policy & Guidelines: the Terms & Conditions and User Policy Pack (src/lib/policyDocument.ts), as part of the app.
+ * Without a `part` it lists the nine schedules; with one (`/policies?part=privacy`) it shows that schedule in full.
+ * Sign-up links straight to a schedule, so this screen also works before signing in.
  */
 export default function PoliciesScreen() {
   const app = useApp();
+  const { part: partId } = useLocalSearchParams<{ part?: string }>();
+  const back = () => leaveScreen(app.user?.role);
+
+  if (partId) {
+    const parts = policyParts();
+    const index = parts.findIndex((item) => item.id === partId);
+    const part = index >= 0 ? parts[index] : undefined;
+    if (!part) {
+      return (
+        <Screen>
+          <BackLink onPress={back} />
+          <EmptyState icon="document-text-outline" title="Policy not found" message="This part of the policy is not available. Open Policy & Guidelines to see every part." />
+        </Screen>
+      );
+    }
+    const next = parts[index + 1];
+    return (
+      <Screen>
+        <BackLink onPress={back} />
+        <PartView part={part} />
+        {next ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Next: ${next.label}, ${next.title}`}
+            onPress={() => router.replace({ pathname: "/policies", params: { part: next.id } })}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, opacity: pressed ? 0.85 : 1 })}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>Next · {next.label}</Text>
+              <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "800" }}>{next.title}</Text>
+            </View>
+            <Ionicons name="arrow-forward" size={18} color={colors.primary} />
+          </Pressable>
+        ) : null}
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <BackLink onPress={() => leaveScreen(app.user?.role)} />
-      <Heading title="Policy & Guidelines" subtitle="How Mentorship+ works, and what we expect from everyone who uses it." />
-      <Card style={{ alignItems: "center", gap: 12, paddingVertical: 32 }}>
-        <IconBadge icon="document-text-outline" size={56} />
-        <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>Coming soon</Text>
-        <View style={{ maxWidth: 320 }}>
-          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: "center" }}>Our policies and community guidelines will be published here.</Text>
-        </View>
-      </Card>
+      <BackLink onPress={back} />
+      <Heading title="Policy & Guidelines" subtitle={`${POLICY_TITLE}: ${POLICY_SUBTITLE}. ${versionLine()}.`} />
+      <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 21 }}>
+        By registering, accessing or using the Platform, you agree to these Terms, the Privacy Notice and the applicable Codes and Policies in this pack.
+      </Text>
+      <ListGroup>
+        {policyParts().map((item, i, all) => (
+          <ListRow
+            key={item.id}
+            icon={ICONS[item.id] ?? "document-text-outline"}
+            title={item.title}
+            subtitle={`${item.label} · ${item.summary}`}
+            last={i === all.length - 1}
+            onPress={() => router.push({ pathname: "/policies", params: { part: item.id } })}
+          />
+        ))}
+      </ListGroup>
     </Screen>
+  );
+}
+
+function PartView({ part }: { part: PolicyPart }) {
+  return (
+    <View style={{ gap: 18 }}>
+      <View style={{ gap: 6 }}>
+        <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "800", letterSpacing: 0.4 }}>{part.label.toUpperCase()}</Text>
+        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.5 }}>{part.title}</Text>
+        {part.versioned ? <Text style={{ color: colors.muted, fontSize: 13 }}>{versionLine()}</Text> : null}
+      </View>
+      {part.intro?.map((block, i) => <Block key={`intro-${i}`} block={block} />)}
+      {part.sections.map((section) => (
+        <Card key={section.title} style={{ gap: 10 }}>
+          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, lineHeight: 22, fontWeight: "800" }}>{section.title}</Text>
+          {section.blocks.map((block, i) => <Block key={i} block={block} />)}
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+const bodyText = { color: colors.ink, fontSize: 15, lineHeight: 23 } as const;
+
+function Block({ block }: { block: PolicyBlock }) {
+  if (block.type === "paragraph") return <Text selectable style={bodyText}>{block.text}</Text>;
+  if (block.type === "statement") {
+    return (
+      <View style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
+        <Ionicons name="square-outline" size={20} color={colors.muted} style={{ marginTop: 1 }} />
+        <Text selectable style={[bodyText, { flex: 1 }]}>{block.text}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      {block.items.map((item, i) => (
+        <View key={i} style={{ flexDirection: "row", gap: 10 }}>
+          <Text style={[bodyText, { minWidth: 18, color: colors.primary, fontWeight: "800" }]}>{block.type === "numbered" ? `${i + 1}.` : "•"}</Text>
+          <Text selectable style={[bodyText, { flex: 1 }]}>{item}</Text>
+        </View>
+      ))}
+    </View>
   );
 }

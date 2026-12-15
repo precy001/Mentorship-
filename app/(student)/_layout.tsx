@@ -41,7 +41,7 @@ export default function StudentLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Home", tabBarAccessibilityLabel: "Home", tabBarIcon: tabIcon("home", "home-outline") }} />
       <Tabs.Screen name="explore" options={{ title: "Explore", tabBarAccessibilityLabel: "Explore resources, scholarships and grants", tabBarIcon: tabIcon("compass", "compass-outline") }} />
-      <Tabs.Screen name="counselling" options={{ title: "Support", tabBarAccessibilityLabel: "Counselling support", tabBarIcon: tabIcon("chatbubble-ellipses", "chatbubble-ellipses-outline") }} />
+      <Tabs.Screen name="counselling" options={{ title: "Support", tabBarAccessibilityLabel: "Mentoring support", tabBarIcon: tabIcon("chatbubble-ellipses", "chatbubble-ellipses-outline") }} />
       <Tabs.Screen name="activities" options={{ title: "Activities", tabBarAccessibilityLabel: "Activities", tabBarIcon: tabIcon("leaf", "leaf-outline") }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarAccessibilityLabel: "Profile", tabBarIcon: tabIcon("person", "person-outline") }} />
     </Tabs>

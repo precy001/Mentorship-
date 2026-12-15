@@ -59,6 +59,9 @@ model User {
   email              String        @unique @db.VarChar(320)
   emailVerifiedAt    DateTime?
   welcomeSeenAt      DateTime?
+  /// The Terms & Conditions and User Policy Pack version accepted at sign-up, and when (both statements ticked).
+  policyVersion      String?       @db.VarChar(20)
+  policyAcceptedAt   DateTime?
   passwordHash       String        @db.VarChar(255)
   displayName        String?       @db.VarChar(160)
   role               UserRole      @default(MEMBER)

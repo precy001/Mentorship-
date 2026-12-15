@@ -42,7 +42,7 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
     const next: Errors = {
       email: channel === "email" ? validateEmail(email) : null,
       phone: channel === "whatsapp" && !looksLikePhoneNumber(phone) ? "Enter the full WhatsApp number, for example 0803 123 4567 or +234 803 123 4567." : null,
-      topics: topicIds.length ? null : "Select at least one counselling topic.",
+      topics: topicIds.length ? null : "Select at least one mentoring topic.",
     };
     setErrors(next);
     return !next.email && !next.phone && !next.topics;
@@ -95,7 +95,7 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
 
   return (
     <Card style={{ gap: 12, borderRadius: 18, borderColor: "#E5EBEF", backgroundColor: "#FFFFFF" }}>
-      <Heading title="Invitation details" small subtitle="Choose how to send it and the counselling topics they will cover." />
+      <Heading title="Invitation details" small subtitle="Choose how to send it and the mentoring topics they will cover." />
       <Segmented<Channel>
         value={channel}
         disabled={locked}
@@ -150,7 +150,7 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
             );
           })}
         </View>
-      ) : <Text style={{ color: colors.muted, fontSize: 12 }}>No active topics yet. Create a counselling topic in Counselling first.</Text>}
+      ) : <Text style={{ color: colors.muted, fontSize: 12 }}>No active topics yet. Create a mentoring topic in Mentoring first.</Text>}
       {errors.topics ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{errors.topics}</Text> : null}
 
       <Button

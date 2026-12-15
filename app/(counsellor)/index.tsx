@@ -137,7 +137,7 @@ export default function CounsellorWorkspace() {
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Ionicons name="calendar-outline" size={16} color={colors.muted} />
-          <Text style={{ color: colors.muted, flex: 1, fontSize: 13 }}>{item.topic?.name || "Counselling"} · {formatDateTime(item.startsAt)}</Text>
+          <Text style={{ color: colors.muted, flex: 1, fontSize: 13 }}>{item.topic?.name || "Mentoring"} · {formatDateTime(item.startsAt)}</Text>
         </View>
         {item.status === "RESCHEDULED" ? <Text style={{ color: colors.muted, fontSize: 13 }}>{item.rescheduledById === app.user?.id ? "Waiting for the member to confirm your proposed time." : "The member proposed a new time."}</Text> : null}
         {item.status === "RESCHEDULED" && item.rescheduledById !== app.user?.id ? <Button title="Confirm new time" icon="checkmark" loading={updatingId === item.id} disabled={!!updatingId} onPress={() => void updateAppointment(item, "CONFIRMED", "Could not confirm")} /> : null}

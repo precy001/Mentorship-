@@ -50,7 +50,9 @@ export function roleLabel(role: string | null | undefined): string {
 
 /** System names shown to administrators (the audit trail): the counsellor role reads as "mentor" there too. */
 export function mentorWording(value: string): string {
-  return value.replace(/COUNSELLOR/g, "MENTOR").replace(/Counsellor/g, "Mentor").replace(/counsellor/g, "mentor");
+  return value
+    .replace(/COUNSELLOR/g, "MENTOR").replace(/Counsellor/g, "Mentor").replace(/counsellor/g, "mentor")
+    .replace(/COUNSELLING/g, "MENTORING").replace(/Counselling/g, "Mentoring").replace(/counselling/g, "mentoring");
 }
 
 export function humanize(value: string | null | undefined): string {

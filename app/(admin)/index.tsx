@@ -228,7 +228,7 @@ export default function AdminDashboard() {
   const assignAllTopics = async (user: AdminUser) => {
     const assigned = user.counsellorProfile?.topics.map((item) => item.topic.id) ?? [];
     const next = assigned.length ? [] : topics.filter((topic) => topic.isActive).map((topic) => topic.id);
-    if (!assigned.length && !next.length) return AppAlert.alert("No active topics", "Create or reactivate a counselling topic first.");
+    if (!assigned.length && !next.length) return AppAlert.alert("No active topics", "Create or reactivate a mentoring topic first.");
     if (!(await confirmAction({ title: "Update mentor topics", message: assigned.length ? `Remove all topic assignments for ${user.email}?` : `Assign all active topics to ${user.email}?`, destructive: assigned.length > 0 }))) return;
     await perform(`topics-${user.id}`, "Assignment failed", () => apiAdminAssignTopics(user.id, next), { title: "Topics updated", message: assigned.length ? "All topic assignments were removed." : "All active topics were assigned." });
   };
@@ -550,7 +550,7 @@ export default function AdminDashboard() {
   const sections: { key: AdminSection; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
     { key: "accounts", label: "Accounts" },
-    { key: "counselling", label: "Counselling", count: attention },
+    { key: "counselling", label: "Mentoring", count: attention },
     { key: "news", label: "News" },
     { key: "resources", label: "Resources" },
     { key: "scholarships", label: "Scholarships" },
@@ -601,7 +601,7 @@ export default function AdminDashboard() {
         {section !== "overview" ? <BackLink label="Overview" onPress={() => switchSection("overview")} /> : null}
 
         {section === "overview" ? <>
-          {h("Platform overview", "A live snapshot of accounts, counselling activity and published content.")}
+          {h("Platform overview", "A live snapshot of accounts, mentoring activity and published content.")}
           {stats ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {statTiles.map((tile) => <StatTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} tone={tile.tone} highlight={tile.highlight} />)}
@@ -731,7 +731,7 @@ export default function AdminDashboard() {
               <Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }}>{item.member.displayName || item.member.email}</Text>
               <Pill label={item.status.replaceAll("_", " ")} tone={item.status === "COMPLETED" ? "green" : item.status === "CANCELLED" || item.status === "NO_SHOW" ? "red" : "amber"} />
             </Row>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>{item.topic?.name || "Counselling"} · {item.counsellor.user.displayName || item.counsellor.user.email}</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>{item.topic?.name || "Mentoring"} · {item.counsellor.user.displayName || item.counsellor.user.email}</Text>
             <Text style={{ color: colors.muted }}>{new Date(item.startsAt).toLocaleString()}</Text>
           </Card>
         ))}
@@ -739,7 +739,7 @@ export default function AdminDashboard() {
         {!appointments.length && !loading ? emptyCard("No appointment records yet.") : null}
 
         {/* ------------------------------------------------ discussions */}
-        {h("Unassigned counselling discussions", `Automatically assign open discussions to an available mentor with the matching topic and lowest current load · ${unassignedDiscussions.length} awaiting assignment.`)}
+        {h("Unassigned mentoring discussions", `Automatically assign open discussions to an available mentor with the matching topic and lowest current load · ${unassignedDiscussions.length} awaiting assignment.`)}
         {visibleItems("unassignedDiscussions", unassignedDiscussions).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.title}</Text>
@@ -767,9 +767,9 @@ export default function AdminDashboard() {
         {!pendingRatings.length && !loading ? emptyCard("No ratings are waiting for moderation.") : null}
 
         {/* ------------------------------------------------ topics */}
-        {h("Counselling topic management", `Create topics and control whether members can select them · ${topics.length} topics.`)}
+        {h("Mentoring topic management", `Create topics and control whether members can select them · ${topics.length} topics.`)}
         <Card style={adminCardStyle}>
-          {title("Create a counselling topic", "Topics help members find the right counselling support.")}
+          {title("Create a mentoring topic", "Topics help members find the right mentoring support.")}
           <Field label="Topic name" value={newTopic} onChangeText={(v) => { setNewTopic(v); if (topicErrors.name) setTopicErrors((e) => ({ ...e, name: null })); }} placeholder="e.g. Career development" required maxLength={120} error={topicErrors.name} editable={!anyBusy} />
           <Field label="Description" value={description} onChangeText={setDescription} placeholder="What this topic covers" multiline optional maxLength={500} error={topicErrors.description} editable={!anyBusy} />
           <Button title={isBusy("topic-create") ? "Saving…" : "Add topic"} loading={isBusy("topic-create")} disabled={anyBusy} onPress={() => void addTopic()} />
@@ -787,7 +787,7 @@ export default function AdminDashboard() {
           </Card>
         ))}
         {renderSectionToggle("topics", topics.length)}
-        {!topics.length && !loading ? emptyCard("No counselling topics yet. Create the first one above.") : null}
+        {!topics.length && !loading ? emptyCard("No mentoring topics yet. Create the first one above.") : null}
 
         </> : null}
 
@@ -965,7 +965,7 @@ export default function AdminDashboard() {
         {!serviceAreas.length && !loading ? emptyCard("No service areas are configured. Add the first LCDA above.") : null}
 
         {/* ------------------------------------------------ policies */}
-        {h("Policy & Guidelines", "The page members and mentors open from their profile and workspace. Its content will be added here later.")}
+        {h("Policy & Guidelines", "The Terms & Conditions and User Policy Pack, opened from profiles, the mentor workspace and sign-up. New members accept it when they register.")}
         <Card style={adminCardStyle}>
           <Button title="Open Policy & Guidelines" icon="document-text-outline" variant="secondary" onPress={() => router.push("/policies")} />
         </Card>

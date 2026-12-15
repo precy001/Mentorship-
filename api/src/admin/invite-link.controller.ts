@@ -1,6 +1,7 @@
 import { Controller, Get, Param, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
+import { BRAND_LOGO_DATA_URI } from './brand-logo';
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,200}$/;
 
@@ -46,11 +47,11 @@ export function renderPage(appLink: string | null): string {
 <style>
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F7F8FA;color:#111827}
   main{max-width:440px;margin:0 auto;padding:40px 22px}
-  .logo{width:56px;height:56px;border-radius:16px;background:#2133FF;color:#fff;font-weight:800;font-size:26px;display:flex;align-items:center;justify-content:center}
+  .logo{display:block;width:56px;height:56px;border-radius:16px;background:#2133FF}
   h1{font-size:24px;line-height:1.25;margin:22px 0 8px}
   p,li{color:#475569;line-height:1.55;font-size:15px}
   .button{display:block;text-align:center;background:#2937F5;color:#fff;text-decoration:none;font-weight:800;padding:16px;border-radius:16px;margin:22px 0}
   ol{padding-left:20px}
   .note{font-size:13px;color:#64748B}
-</style></head><body><main><div class="logo">M+</div>${body}</main></body></html>`;
+</style></head><body><main><img class="logo" src="${BRAND_LOGO_DATA_URI}" alt="Mentorship+" width="56" height="56">${body}</main></body></html>`;
 }

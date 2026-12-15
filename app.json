@@ -28,6 +28,7 @@
       "backgroundColor": "#FFFFFF",
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "backgroundImage": "./assets/brand/adaptive-background.png",
         "monochromeImage": "./assets/brand/adaptive-monochrome.png",
         "backgroundColor": "#2133FF"
       },
@@ -36,7 +37,11 @@
       ]
     },
     "ios": {
-      "bundleIdentifier": "com.guidanceplus.app"
+      "bundleIdentifier": "com.guidanceplus.app",
+      "icon": {
+        "light": "./assets/brand/icon.png",
+        "dark": "./assets/brand/icon-dark.png"
+      }
     },
     "extra": {
       "router": {},

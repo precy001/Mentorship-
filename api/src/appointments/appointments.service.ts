@@ -63,7 +63,7 @@ export class AppointmentsService {
     const { startsAt, endsAt } = parseAppointmentWindow(input.startsAt, input.endsAt);
 
     const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, isActive: true }, select: { id: true, name: true } });
-    if (!topic) throw new BadRequestException('The selected counselling topic is unavailable.');
+    if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -135,7 +135,7 @@ export class AppointmentsService {
             topic: { select: { id: true, name: true } },
           },
         });
-        const topicName = appointment.topic?.name || 'counselling';
+        const topicName = appointment.topic?.name || 'mentoring';
         // The party who did not propose the change is the one who must respond.
         const recipients = isMember ? [appointment.counsellor.userId] : [appointment.memberId, ...(isAdmin && !isCounsellor ? [appointment.counsellor.userId] : [])];
         for (const recipientId of new Set(recipients)) {
@@ -189,7 +189,7 @@ export class AppointmentsService {
         include: { member: { select: { id: true, displayName: true } }, counsellor: { include: { user: { select: { id: true, displayName: true } } } }, topic: { select: { id: true, name: true } } },
       });
 
-      const topicName = updated.topic?.name || 'counselling';
+      const topicName = updated.topic?.name || 'mentoring';
       const recipients = isMember ? [updated.counsellor.userId] : isCounsellor ? [updated.member.id] : [updated.member.id, updated.counsellor.userId];
       for (const recipientId of new Set(recipients)) {
         if (recipientId !== user.id) await createNotification(tx, recipientId, 'Appointment updated', `Your ${topicName} appointment is now ${label(status)}.`, 'APPOINTMENT');

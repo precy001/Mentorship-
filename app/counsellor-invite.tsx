@@ -47,7 +47,7 @@ export default function CounsellorInvite() {
     <BackLink onPress={() => leaveScreen(app.user?.role)} />
     <View style={{ gap: 16 }}>
       <IconBadge icon="people-outline" size={52} />
-      <Heading title="Mentor invitation" subtitle="Accept your invitation to join the Mentorship+ counselling team." />
+      <Heading title="Mentor invitation" subtitle="Accept your invitation to join the Mentorship+ mentoring team." />
       {!token ? (
         <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, backgroundColor: colors.warningBg, padding: 14, borderRadius: 16 }}>
           <Ionicons name="warning-outline" size={20} color={colors.warning} />

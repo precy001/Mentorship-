@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
   KeyboardTypeOptions,
   Platform,
   Pressable,
@@ -56,11 +58,13 @@ export function Screen({
 }) {
   const insets = useSafeAreaInsets();
   const padding = {
-    paddingTop: (safeTop ? insets.top : 0) + spacing.lg,
+    paddingTop: spacing.lg,
     // Tab screens end at the top of the docked tab bar, which already accounts for the bottom inset.
     paddingBottom: dockedFooter ? spacing.md : tabBar ? 32 : 40 + insets.bottom,
   };
-  return scroll ? (
+  // The strip behind the status bar (clock, battery) stays solid: content scrolls below it, not underneath it.
+  const topInset = safeTop ? insets.top : 0;
+  const content = scroll ? (
     <ScrollView
       ref={scrollRef}
       style={styles.scroll}
@@ -85,6 +89,25 @@ export function Screen({
   ) : (
     <View style={[styles.screen, padding, { flex: 1 }, style]}>{children}</View>
   );
+  const framed = <View style={[styles.scroll, { paddingTop: topInset }]}>{content}</View>;
+  // Android draws edge to edge (mandatory from Android 16), so the system no longer shrinks the app when the
+  // keyboard opens: the screen makes room itself, and the scroll view then keeps the field being typed in visible.
+  // iPhone uses automaticallyAdjustKeyboardInsets above. A screen with a docked bar (the chat) handles it itself.
+  if (Platform.OS === "android" && !dockedFooter) {
+    return <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>{framed}</KeyboardAvoidingView>;
+  }
+  return framed;
+}
+
+/** Whether the on-screen keyboard is open (for bars that sit on top of it, like the message box). */
+export function useKeyboardVisible(): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setVisible(true));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return visible;
 }
 
 /* ------------------------------------------------------------------ text blocks */
@@ -209,6 +232,7 @@ export function HeroCard({
   tone = "navy",
   eyebrow,
   children,
+  style,
 }: {
   title: string;
   body?: string;
@@ -217,10 +241,11 @@ export function HeroCard({
   /** Short sentence-case label shown above the title. */
   eyebrow?: string;
   children?: React.ReactNode;
+  style?: ViewStyle;
 }) {
   const bg = tone === "navy" ? colors.navy : colors.primary;
   return (
-    <View style={[styles.hero, { backgroundColor: bg, borderColor: bg }]}>
+    <View style={[styles.hero, { backgroundColor: bg, borderColor: bg }, style]}>
       {icon ? (
         <View style={styles.heroIcon}>
           <Ionicons name={icon} size={22} color={colors.white} />
@@ -1032,5 +1057,7 @@ export const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
 });
 
-// Re-exported so screens needing keyboard-safe composers can share the same constant.
-export const KEYBOARD_BEHAVIOR = Platform.OS === "ios" ? ("padding" as const) : undefined;
+// For screens with a bar docked above the keyboard (the chat's message box). "padding" on both platforms: on
+// Android the window no longer resizes for the keyboard (edge-to-edge), so leaving it to the system left the
+// message box hidden behind the keyboard.
+export const KEYBOARD_BEHAVIOR = "padding" as const;

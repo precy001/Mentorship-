@@ -10,6 +10,7 @@ import { colors, shadows } from "@/src/lib/theme";
 import { appointmentTone, formatDateTime, humanize } from "@/src/lib/format";
 import { useApp } from "@/src/context/AppContext";
 import { NewsCard } from "@/src/components/NewsCard";
+import { HomeCarousel, NewsSlide } from "@/src/components/HomeCarousel";
 import { refreshNews, useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
 
@@ -81,12 +82,18 @@ export default function StudentHome() {
         </Pressable>
       ) : null}
 
-      <HeroCard eyebrow="A thought for today" icon="sparkles-outline" title="Small steps still move you forward." body="You don’t have to figure everything out at once. Start with one thing you can do today.">
-        <Pressable accessibilityRole="button" onPress={() => go("wellness")} style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", minHeight: 44 }}>
-          <Text style={{ color: colors.mint, fontWeight: "800", fontSize: 14 }}>{checkedInToday ? `Checked in today: ${lastCheckin.mood} · See your week` : "Check in with yourself"}</Text>
-          <Ionicons name="arrow-forward" size={16} color={colors.mint} />
-        </Pressable>
-      </HeroCard>
+      {/* The mood check-in comes first; the latest News & updates follow as swipeable cards. */}
+      <HomeCarousel footerAction={news.items.length ? { label: news.unseen ? `See all news (${news.unseen} new)` : "See all news", onPress: () => router.push("/news") } : undefined}>
+        <HeroCard style={{ flex: 1 }} eyebrow="A thought for today" icon="sparkles-outline" title="Small steps still move you forward." body="You don’t have to figure everything out at once. Start with one thing you can do today.">
+          <Pressable accessibilityRole="button" onPress={() => go("wellness")} style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", minHeight: 44, marginTop: "auto" }}>
+            <Text style={{ color: colors.mint, fontWeight: "800", fontSize: 14, flexShrink: 1 }}>{checkedInToday ? `Checked in today: ${lastCheckin.mood} · See your week` : "Check in with yourself"}</Text>
+            <Ionicons name="arrow-forward" size={16} color={colors.mint} />
+          </Pressable>
+        </HeroCard>
+        {news.items.slice(0, 3).map((item) => (
+          <NewsSlide key={item.id} item={item} isNew={isNewPost(item, news.lastSeenAt)} onPress={() => router.push({ pathname: "/news/[id]", params: { id: item.id } })} />
+        ))}
+      </HomeCarousel>
 
       <SectionHeader title="What do you need today?" subtitle="Choose a place to start." />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>

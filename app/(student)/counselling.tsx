@@ -54,7 +54,7 @@ export default function Counselling() {
     } catch (error) {
       const text = error instanceof Error ? error.message : "Please try again.";
       setLoadError(text);
-      if (!silent) AppAlert.alert("Counselling unavailable", text);
+      if (!silent) AppAlert.alert("Mentoring unavailable", text);
     } finally {
       setLoading(false);
     }
@@ -98,13 +98,14 @@ export default function Counselling() {
       setMessage("");
       setShowErrors(false);
 
-      await refresh();
-      await app.refreshAccountData();
-
+      // The discussion exists now: open it straight away. The lists refresh in the background, so a slow or
+      // failed refresh can no longer show "Could not start discussion" for a discussion that was started.
       router.push({
         pathname: "/discussion/[id]",
         params: { id: discussion.id },
       });
+      void refresh(true);
+      void app.refreshAccountData().catch(() => {});
     } catch (error) {
       AppAlert.alert(
         "Could not start discussion",
@@ -145,7 +146,7 @@ export default function Counselling() {
             </View>
           ) : (
             <Text style={{ color: colors.muted, lineHeight: 20 }}>
-              No counselling topics are currently available.
+              No mentoring topics are currently available.
             </Text>
           )}
         </View>

@@ -8,8 +8,13 @@ import { DatePickerField } from "@/src/components/Forms";
 import { colors } from "@/src/lib/theme";
 import { parseDateString, toDateString } from "@/src/lib/validation";
 import { apiGetMembershipCategories, apiRegister, type MembershipCategory } from "@/src/lib/api";
+import { AcceptanceCheckbox } from "@/src/components/PolicyAcceptance";
+import { POLICY_VERSION, signUpStatements } from "@/src/lib/policyDocument";
 
-type Errors = Partial<Record<"name" | "email" | "whatsapp" | "dob" | "nin" | "category" | "subcategory" | "password" | "confirm", string>>;
+type Errors = Partial<Record<"name" | "email" | "whatsapp" | "dob" | "nin" | "category" | "subcategory" | "password" | "confirm" | "terms" | "privacy", string>>;
+
+// The two required statements from the policy's Schedule IX, word for word, each with its own unticked box.
+const STATEMENTS = signUpStatements();
 
 export default function RegisterBiodata() {
   const p = useLocalSearchParams<{ state?: string; lga?: string; lcda?: string }>();
@@ -23,6 +28,8 @@ export default function RegisterBiodata() {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
   const selectedCategory = categories.find(item => item.id === categoryId);
 
   const loadCategories = useCallback(async () => {
@@ -61,12 +68,14 @@ export default function RegisterBiodata() {
     else if (!subcategoryId) fail("subcategory", "Choose your account type", "Select a category and the subcategory that best describes you.", "Select a subcategory.");
     if (password.length < 8) fail("password", "Password too short", "Use at least 8 characters.", "Use at least 8 characters.");
     else if (password !== confirm) fail("confirm", "Passwords don't match", "Re-enter the same password in both fields.", "The passwords do not match.");
+    if (!acceptTerms) fail("terms", "Accept the Terms to continue", "Tick the box to confirm that you are at least 18 and agree to the Terms and Conditions and the User Codes and Policies.", "Tick this box to continue.");
+    if (!acceptPrivacy) fail("privacy", "Acknowledge the Privacy Notice", "Tick the box to confirm that you have been given the Privacy Notice.", "Tick this box to continue.");
     setErrors(next);
     if (alertTitle) return AppAlert.alert(alertTitle, alertBody);
 
     setBusy(true);
     try {
-      await apiRegister({ email: email.trim(), password, displayName: name.trim(), phoneNumber: whatsapp.trim(), dateOfBirth: dob, stateOfResidence: String(p.state || ""), lga: String(p.lga || ""), lcda: String(p.lcda || ""), school: school.trim() || undefined, nin, categoryId, subcategoryId });
+      await apiRegister({ email: email.trim(), password, displayName: name.trim(), phoneNumber: whatsapp.trim(), dateOfBirth: dob, stateOfResidence: String(p.state || ""), lga: String(p.lga || ""), lcda: String(p.lcda || ""), school: school.trim() || undefined, nin, categoryId, subcategoryId, acceptedPolicyVersion: POLICY_VERSION });
       // Straight to the "Check your inbox (or Spam)" step, so the verification email isn't missed.
       router.replace({ pathname: "/check-email", params: { email: email.trim().toLowerCase() } });
     } catch (error) { AppAlert.alert("Registration failed", error instanceof Error ? error.message : "We could not create your account. Please try again."); }
@@ -120,6 +129,26 @@ export default function RegisterBiodata() {
       <Heading title="Secure your account" small />
       <Field label="Create password" icon="lock-closed-outline" value={password} onChangeText={v => { setPassword(v); clearError("password"); }} placeholder="At least 8 characters" secureTextEntry autoComplete="new-password" textContentType="newPassword" returnKeyType="next" required error={errors.password} editable={!busy} />
       <Field label="Confirm password" icon="lock-closed-outline" value={confirm} onChangeText={v => { setConfirm(v); clearError("confirm"); }} placeholder="Re-enter your password" secureTextEntry autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={() => void finish()} required error={errors.confirm} editable={!busy} />
+    </Card>
+
+    <Card>
+      <Heading title="Terms and privacy" small subtitle="Tap the underlined words to read each one." />
+      <AcceptanceCheckbox
+        checked={acceptTerms}
+        onToggle={() => { setAcceptTerms(value => !value); clearError("terms"); }}
+        text={STATEMENTS.terms}
+        links={[{ phrase: "Terms and Conditions", part: "terms" }, { phrase: "User Codes and Policies", part: "" }]}
+        error={errors.terms}
+        disabled={busy}
+      />
+      <AcceptanceCheckbox
+        checked={acceptPrivacy}
+        onToggle={() => { setAcceptPrivacy(value => !value); clearError("privacy"); }}
+        text={STATEMENTS.privacy}
+        links={[{ phrase: "Privacy Notice", part: "privacy" }]}
+        error={errors.privacy}
+        disabled={busy}
+      />
     </Card>
 
     <Button title={busy ? "Creating account…" : "Complete registration"} loading={busy} disabled={categoriesLoading} onPress={() => void finish()} />
