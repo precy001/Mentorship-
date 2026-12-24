@@ -16,6 +16,9 @@ import { RatingsModule } from './ratings/ratings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { NewsModule } from './news/news.module';
 import { validateEnvironment } from './config/env.validation';
+import { ReferralsModule } from './referrals/referrals.module';
+import { MenteeFeedbackModule } from './mentee-feedback/mentee-feedback.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -33,6 +36,9 @@ import { validateEnvironment } from './config/env.validation';
     RatingsModule,
     NotificationsModule,
     NewsModule,
+    ReferralsModule,
+    MenteeFeedbackModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

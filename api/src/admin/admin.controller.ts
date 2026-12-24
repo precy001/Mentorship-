@@ -7,7 +7,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { AdminService } from './admin.service';
 import { AcceptCounsellorInvitationDto, AccountStatusDto, WhatsAppInvitationDto, CounsellorAvailabilityDto, CounsellorInvitationDto, ResourceDto, ScholarshipDto, GrantDto, TopicActiveDto, TopicAssignmentDto, TopicDto, UserRoleDto } from './admin.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { LgaActiveDto, RenameLgaDto, ServiceAreaActiveDto, ServiceAreaDto } from '../service-areas/service-areas.dto';
+import { LgaActiveDto, LgaDto, RenameLgaDto, ServiceAreaActiveDto, ServiceAreaDto } from '../service-areas/service-areas.dto';
 import { MAX_IMAGE_BYTES } from '../storage/image-validation';
 
 type UploadedImage = { buffer: Buffer; mimetype: string; size: number };
@@ -38,14 +38,17 @@ export class AdminController {
     if (!file) throw new BadRequestException('Choose an image to upload.');
     return this.admin.uploadContentImage(actor.id, file);
   }
+  // LGAs and LCDAs (who can sign up where): admins can see them, but only the Super Admin (Dabyles) can add,
+  // remove, rename or switch them on and off, because each one follows a partnership agreement.
   @Get('service-areas') serviceAreas() { return this.admin.listServiceAreas(); }
-  @Post('service-areas') createServiceArea(@CurrentUser() actor: AuthenticatedUser, @Body() dto: ServiceAreaDto) { return this.admin.createServiceArea(actor.id, dto); }
+  @Post('service-areas') @Roles('SUPER_ADMIN') createServiceArea(@CurrentUser() actor: AuthenticatedUser, @Body() dto: ServiceAreaDto) { return this.admin.createServiceArea(actor.id, dto); }
   // Static LGA routes are declared before the :id routes so "lga" is never read as an id.
-  @Patch('service-areas/lga/active') setLgaActive(@CurrentUser() actor: AuthenticatedUser, @Body() dto: LgaActiveDto) { return this.admin.setLgaActive(actor.id, dto.state, dto.lga, dto.isActive); }
-  @Put('service-areas/lga') renameLga(@CurrentUser() actor: AuthenticatedUser, @Body() dto: RenameLgaDto) { return this.admin.renameLga(actor.id, dto.state, dto.lga, dto.newLga); }
-  @Put('service-areas/:id') updateServiceArea(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: ServiceAreaDto) { return this.admin.updateServiceArea(actor.id, id, dto); }
-  @Patch('service-areas/:id/active') serviceAreaActive(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: ServiceAreaActiveDto) { return this.admin.setServiceAreaActive(actor.id, id, dto.isActive); }
-  @Delete('service-areas/:id') deleteServiceArea(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.admin.deleteServiceArea(actor.id, id); }
+  @Patch('service-areas/lga/active') @Roles('SUPER_ADMIN') setLgaActive(@CurrentUser() actor: AuthenticatedUser, @Body() dto: LgaActiveDto) { return this.admin.setLgaActive(actor.id, dto.state, dto.lga, dto.isActive); }
+  @Put('service-areas/lga') @Roles('SUPER_ADMIN') renameLga(@CurrentUser() actor: AuthenticatedUser, @Body() dto: RenameLgaDto) { return this.admin.renameLga(actor.id, dto.state, dto.lga, dto.newLga); }
+  @Post('service-areas/lga/delete') @Roles('SUPER_ADMIN') deleteLga(@CurrentUser() actor: AuthenticatedUser, @Body() dto: LgaDto) { return this.admin.deleteLga(actor.id, dto.state, dto.lga); }
+  @Put('service-areas/:id') @Roles('SUPER_ADMIN') updateServiceArea(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: ServiceAreaDto) { return this.admin.updateServiceArea(actor.id, id, dto); }
+  @Patch('service-areas/:id/active') @Roles('SUPER_ADMIN') serviceAreaActive(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: ServiceAreaActiveDto) { return this.admin.setServiceAreaActive(actor.id, id, dto.isActive); }
+  @Delete('service-areas/:id') @Roles('SUPER_ADMIN') deleteServiceArea(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.admin.deleteServiceArea(actor.id, id); }
   @Get('resources') resources() { return this.admin.listResources(); }
   @Post('resources') createResource(@CurrentUser() actor: AuthenticatedUser, @Body() dto: ResourceDto) { return this.admin.createResource(actor.id, dto); }
   @Put('resources/:id') updateResource(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: ResourceDto) { return this.admin.updateResource(actor.id, id, dto); }

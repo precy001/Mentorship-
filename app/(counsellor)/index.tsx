@@ -9,6 +9,7 @@ import { appointmentTone, availabilityTone, discussionIsClosed, discussionTone, 
 import { useApp } from "@/src/context/AppContext";
 import { RescheduleForm } from "@/src/components/RescheduleForm";
 import { NewsCard } from "@/src/components/NewsCard";
+import { MenteeFeedbackPanel } from "@/src/components/MenteeFeedbackPanel";
 import { useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
 import { apiCounsellorMe, apiCounsellorSetAvailability, apiListDiscussions, apiListAppointments, apiUpdateAppointmentStatus, apiRescheduleAppointment, CounsellorSelf, DiscussionRecord, AppointmentRecord } from "@/src/lib/api";
@@ -27,12 +28,14 @@ export default function CounsellorWorkspace() {
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
+  // Bumped after each successful refresh so the mentee feedback list picks up newly completed sessions.
+  const [refreshCount, setRefreshCount] = useState(0);
 
   // Only counsellors can reach this screen: the root layout guards it (app/_layout.tsx) and moves people to the
   // right place when they sign in or out, so this screen does not redirect on its own.
 
   const refresh = useCallback(async (silent = false) => {
-    try { const [me, inbox, sessions] = await Promise.all([apiCounsellorMe(), apiListDiscussions(), apiListAppointments()]); setProfile(me); setDiscussions(inbox); setAppointments(sessions); }
+    try { const [me, inbox, sessions] = await Promise.all([apiCounsellorMe(), apiListDiscussions(), apiListAppointments()]); setProfile(me); setDiscussions(inbox); setAppointments(sessions); setRefreshCount(count => count + 1); }
     catch (error) { if (!silent) AppAlert.alert("Mentor workspace unavailable", error instanceof Error ? error.message : "Please try again."); }
     finally { setLoading(false); }
   }, []);
@@ -149,6 +152,7 @@ export default function CounsellorWorkspace() {
           <Button grow title="No show" variant="secondary" disabled={!!updatingId} onPress={() => void updateAppointment(item, "NO_SHOW", "Could not update")} />
         </ButtonRow> : null}
       </Card>) : <EmptyState icon="calendar-outline" title="No appointment requests yet" message="New requests from members will appear here." />}
+      <MenteeFeedbackPanel reloadSignal={refreshCount} />
       <SectionHeader
         title="News & updates"
         subtitle={news.items.length ? (news.unseen ? `${news.unseen} new from the Mentorship+ team` : "From the Mentorship+ team") : "Announcements from the Mentorship+ team appear here."}
@@ -161,6 +165,7 @@ export default function CounsellorWorkspace() {
 
       <ListGroup>
         <ListRow icon="megaphone-outline" title="News & updates" subtitle="All announcements" badge={news.unseen ? `${news.unseen} new` : undefined} onPress={() => router.push("/news")} />
+        <ListRow icon="gift-outline" title="Refer a friend" subtitle="Invite people to Mentorship+" onPress={() => router.push("/refer")} />
         <ListRow icon="document-text-outline" title="Policy & Guidelines" subtitle="How Mentorship+ works" onPress={() => router.push("/policies")} last />
       </ListGroup>
       <Button title="Refresh inbox" icon="refresh" variant="secondary" loading={refreshing} onPress={() => void onRefresh()} />

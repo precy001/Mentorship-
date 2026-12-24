@@ -63,6 +63,7 @@ function RootNavigator() {
         <Stack.Screen name="content/[kind]/[id]" options={{ presentation: "card" }} />
         <Stack.Screen name="news/index" options={{ presentation: "card" }} />
         <Stack.Screen name="news/[id]" options={{ presentation: "card" }} />
+        <Stack.Screen name="refer" options={{ presentation: "card" }} />
       </Stack.Protected>
 
       {/* Email links: open whether or not someone is signed in */}

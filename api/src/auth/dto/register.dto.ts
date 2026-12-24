@@ -18,6 +18,8 @@ export class RegisterDto {
    * an app that has not yet received the update can still register; recorded when present.
    */
   @IsOptional() @IsString() @MaxLength(20) acceptedPolicyVersion?: string;
+  /** Optional: the code of the person who invited them (Refer a friend). */
+  @IsOptional() @IsString() @MaxLength(20) referralCode?: string;
   /** Required. Stored with the profile; not verified against NIMC. */
   @NormalizeNin() @IsString({ message: NIN_MESSAGE }) @Matches(NIN_PATTERN, { message: NIN_MESSAGE }) nin!: string;
 }

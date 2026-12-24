@@ -308,6 +308,8 @@ export async function apiRegister(input: {
   subcategoryId: string;
   /** The policy version the person accepted at sign-up (both statements ticked). */
   acceptedPolicyVersion: string;
+  /** Optional: the code of the friend who invited them (Refer a friend). */
+  referralCode?: string;
 }) {
   return apiRequest<{ message: string }>("/auth/register", {
     method: "POST",
@@ -637,6 +639,8 @@ export const apiAdminCreateServiceArea = (input: ServiceAreaInput) => apiRequest
 export const apiAdminUpdateServiceArea = (id: string, input: ServiceAreaInput) => apiRequest<ServiceAreaRecord>(`/admin/service-areas/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }, true);
 export const apiAdminDeleteServiceArea = (id: string) => apiRequest<{ success: boolean }>(`/admin/service-areas/${encodeURIComponent(id)}`, { method: "DELETE" }, true);
 export const apiAdminSetLgaActive = (state: string, lga: string, isActive: boolean) => apiRequest<{ updated: number }>("/admin/service-areas/lga/active", { method: "PATCH", body: JSON.stringify({ state, lga, isActive }) }, true);
+/** Super Admin only: removes an LGA and all its LCDAs. Every LCDA must be disabled first. */
+export const apiAdminDeleteLga = (state: string, lga: string) => apiRequest<{ deleted: number }>("/admin/service-areas/lga/delete", { method: "POST", body: JSON.stringify({ state, lga }) }, true);
 export const apiAdminRenameLga = (state: string, lga: string, newLga: string) => apiRequest<{ updated: number }>("/admin/service-areas/lga", { method: "PUT", body: JSON.stringify({ state, lga, newLga }) }, true);
 /** Registration: active LGAs (each with at least one active LCDA). */
 export type ActiveLga = { state: string; lga: string; lcdaCount: number };
@@ -697,3 +701,36 @@ export const apiAdminCreateNews = (input: NewsInput) => apiRequest<AdminNewsPost
 export const apiAdminUpdateNews = (id: string, input: NewsInput) => apiRequest<AdminNewsPost>(`/admin/news/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }, true);
 export const apiAdminSetNewsFlags = (id: string, flags: { pinned?: boolean; isPublished?: boolean }) => apiRequest<AdminNewsPost>(`/admin/news/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(flags) }, true);
 export const apiAdminDeleteNews = (id: string) => apiRequest<{ success: boolean }>(`/admin/news/${encodeURIComponent(id)}`, { method: "DELETE" }, true);
+
+/* ------------------------------------------------------------------ Refer a friend */
+export type MyReferral = { code: string; linkPath: string; joined: number; pending: number };
+export const apiMyReferral = () => apiRequest<MyReferral>("/referrals/me", {}, true);
+/** The web page a referral link opens. It offers the download and opens sign-up with the code filled in. */
+export const referralLink = (linkPath: string) => invitationLink(linkPath);
+
+/* ------------------------------------------------------------------ Mentor feedback on mentees */
+export type MenteeProgress = "GOOD_PROGRESS" | "SOME_PROGRESS" | "NEEDS_SUPPORT";
+export { PROGRESS_LABELS as MENTEE_PROGRESS_LABELS } from "./reports";
+export type FeedbackSession = { kind: "appointment" | "discussion"; id: string; member: { id: string; displayName: string | null }; title: string; topic: string | null; endedAt: string };
+export type MenteeFeedbackInput = { appointmentId?: string; discussionId?: string; engagement: number; progress: MenteeProgress; notes: string; followUp: boolean };
+export const apiPendingMenteeFeedback = () => apiRequest<FeedbackSession[]>("/mentee-feedback/pending", {}, true);
+export const apiCreateMenteeFeedback = (input: MenteeFeedbackInput) => apiRequest<{ id: string; createdAt: string }>("/mentee-feedback", { method: "POST", body: JSON.stringify(input) }, true);
+
+/* ------------------------------------------------------------------ Reports (Admin and Super Admin) */
+export type ReportPeriod = 7 | 30 | 90 | 365;
+export type AdminReport = {
+  period: { days: ReportPeriod; since: string };
+  sessions: { completed: number; appointments: number; discussions: number };
+  menteeFeedback: {
+    total: number; followUp: number; averageEngagement: number | null; awaiting: number;
+    byProgress: Record<MenteeProgress, number>;
+    recent: { id: string; createdAt: string; engagement: number; progress: MenteeProgress; notes: string; followUp: boolean; mentor: string; member: string; session: { kind: "appointment" | "discussion"; title: string } }[];
+  };
+  memberRatings: {
+    total: number; approved: number; pending: number; rejected: number; averageApproved: number | null;
+    recent: { id: string; createdAt: string; score: number; feedback: string; status: string; member: string; mentor: string; session: string }[];
+  };
+  mentors: { id: string; name: string; email: string; status: string; overallRating: number | null; overallRatingCount: number; ratingsInPeriod: number; averageInPeriod: number | null; ratingsAwaitingReview: number; sessionsCompleted: number; feedbackGiven: number }[];
+  referrals: { joined: number; awaitingVerification: number; topReferrers: { name: string; email: string | null; role: string | null; joined: number }[] };
+};
+export const apiAdminReport = (days: ReportPeriod, followUpOnly = false) => apiRequest<AdminReport>(`/reports?days=${days}${followUpOnly ? "&followUp=true" : ""}`, {}, true);

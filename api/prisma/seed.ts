@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { RETIRED_SERVICE_AREAS, SERVICE_AREAS } from './data/service-areas';
+import { isPartnerLga, RETIRED_SERVICE_AREAS, SERVICE_AREAS } from './data/service-areas';
 import { STARTER_RESOURCES, STARTER_SCHOLARSHIPS } from './data/starter-content';
 
 const prisma = new PrismaClient();
@@ -86,12 +86,13 @@ async function main(): Promise<void> {
     });
   }
   // Service areas: the same list the restore migration inserts. Existing rows are never changed
-  // (update: {}), so administrator edits and enable/disable choices survive every re-run.
+  // (update: {}), so the Super Admin's edits and enable/disable choices survive every re-run. New rows are only
+  // switched on in partner LGAs (Ikorodu for now).
   for (const [state, lga, lcda] of RETIRED_SERVICE_AREAS) {
     await prisma.serviceArea.updateMany({ where: { state, lga, lcda, isActive: true }, data: { isActive: false } });
   }
   for (const [state, lga, lcda] of SERVICE_AREAS) {
-    await prisma.serviceArea.upsert({ where: { state_lga_lcda: { state, lga, lcda } }, update: {}, create: { state, lga, lcda } });
+    await prisma.serviceArea.upsert({ where: { state_lga_lcda: { state, lga, lcda } }, update: {}, create: { state, lga, lcda, isActive: isPartnerLga(state, lga) } });
   }
   await seedStarterContent();
   console.log('Mentorship+ reference data seeded. No user accounts or demo users were created.');

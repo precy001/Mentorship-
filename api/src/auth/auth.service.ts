@@ -17,6 +17,8 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto, RefreshTokenDto, ResetPasswordDto, VerifyEmailDto } from './dto/token.dto';
 import type { AuthenticatedUser } from './decorators/current-user.decorator';
+import { ReferralsService } from '../referrals/referrals.service';
+import { createNotification } from '../notifications/notifications.service';
 
 const BCRYPT_ROUNDS = 12;
 const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -51,6 +53,7 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly mail: MailService,
     private readonly serviceAreas: ServiceAreasService,
+    private readonly referrals: ReferralsService,
   ) {}
 
   async register(dto: RegisterDto): Promise<{ message: string }> {
@@ -64,6 +67,8 @@ export class AuthService {
     const category = await this.prisma.membershipCategory.findFirst({ where: { id: dto.categoryId, isActive: true }, select: { id: true } });
     const subcategory = await this.prisma.membershipSubcategory.findFirst({ where: { id: dto.subcategoryId, categoryId: dto.categoryId, isActive: true }, select: { id: true } });
     if (!category || !subcategory) throw new BadRequestException('Choose a valid category and a matching subcategory.');
+    // Refer a friend: an empty code is fine; a code that doesn't exist is refused so it can be corrected.
+    const referredById = await this.referrals.referrerFor(dto.referralCode);
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const user = await this.prisma.user.create({
@@ -74,6 +79,7 @@ export class AuthService {
         role: UserRole.MEMBER,
         status: UserStatus.PENDING_VERIFICATION,
         ...(dto.acceptedPolicyVersion ? { policyVersion: dto.acceptedPolicyVersion.trim(), policyAcceptedAt: new Date() } : {}),
+        ...(referredById ? { referredById } : {}),
         profile: { create: {
           categoryId: dto.categoryId,
           subcategoryId: dto.subcategoryId,
@@ -200,7 +206,21 @@ export class AuthService {
       }),
     ]);
     await this.writeAudit(token.userId, 'AUTH_EMAIL_VERIFIED', 'User', token.userId);
+    await this.tellReferrer(token.userId);
     return { message: 'Email verified. You can now sign in.' };
+  }
+
+  /** Refer a friend: once the friend's account is confirmed, the person who invited them hears about it. */
+  private async tellReferrer(userId: string): Promise<void> {
+    try {
+      const friend = await this.prisma.user.findUnique({ where: { id: userId }, select: { displayName: true, referredById: true } });
+      if (!friend?.referredById) return;
+      const name = friend.displayName?.trim().split(/\s+/)[0] || 'A friend';
+      await createNotification(this.prisma, friend.referredById, 'A friend joined Mentorship+', `${name} joined Mentorship+ with your referral code. Thank you for spreading the word.`, 'REFERRAL');
+    } catch (error) {
+      // A missed thank-you must never stop someone from verifying their email.
+      this.logger.warn(`Referral notification failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async resendVerification(dto: ForgotPasswordDto): Promise<{ message: string }> {

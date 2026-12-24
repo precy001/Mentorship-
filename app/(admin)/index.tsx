@@ -8,6 +8,7 @@ import type { IconName } from "@/src/components/UI";
 import { AudienceField, DatePickerField, ImageUploadField, SelectField, SmartImage, Toast } from "@/src/components/Forms";
 import { InviteCounsellorCard } from "@/src/components/InviteCounsellorCard";
 import { AdminNewsPanel } from "@/src/components/AdminNewsPanel";
+import { AdminReportsPanel } from "@/src/components/AdminReportsPanel";
 import { colors } from "@/src/lib/theme";
 import { useApp } from "@/src/context/AppContext";
 import {
@@ -19,7 +20,7 @@ import {
   apiAdminCreateScholarship, apiAdminCreateTopic, apiAdminDashboard, apiAdminDeleteResource, apiAdminDeleteScholarship,
   apiAdminModerateRating, apiAdminPendingRatings, apiAdminResources, apiAdminScholarships,
   apiAdminServiceAreas, apiAdminSetAccountStatus, apiAdminSetCounsellorAvailability, apiAdminSetResourceActive,
-  apiAdminSetRole, apiAdminSetScholarshipActive, apiAdminSetServiceAreaActive, apiAdminCreateServiceArea, apiAdminUpdateServiceArea, apiAdminDeleteServiceArea, apiAdminSetLgaActive, apiAdminRenameLga, apiAdminSetTopicActive, apiAdminTopics,
+  apiAdminSetRole, apiAdminSetScholarshipActive, apiAdminSetServiceAreaActive, apiAdminCreateServiceArea, apiAdminUpdateServiceArea, apiAdminDeleteServiceArea, apiAdminDeleteLga, apiAdminSetLgaActive, apiAdminRenameLga, apiAdminSetTopicActive, apiAdminTopics,
   apiAdminUnassignedDiscussions, apiAdminUpdateResource, apiAdminUpdateScholarship, apiAdminUploadContentImage, apiAdminUsers,
 } from "@/src/lib/api";
 import { confirmAction, errorMessage, isSessionExpired, useToast } from "@/src/lib/feedback";
@@ -33,7 +34,7 @@ import {
 } from "@/src/lib/validation";
 
 type FormErrors = Record<string, string | null>;
-type AdminSection = "overview" | "accounts" | "counselling" | "news" | "resources" | "scholarships" | "grants" | "platform";
+type AdminSection = "overview" | "accounts" | "counselling" | "reports" | "news" | "resources" | "scholarships" | "grants" | "platform";
 type Success = { title: string; message: string; toast?: boolean };
 const emptyResource = { title: "", category: "", minutes: "5", description: "", audience: DEFAULT_AUDIENCE.resource };
 const NEW_LGA = "__new__";
@@ -323,6 +324,13 @@ export default function AdminDashboard() {
     if (ok && editingArea?.id === area.id) resetAreaForm();
   };
 
+  /** Super Admin only: removes an LGA with all its LCDAs. The server refuses while any LCDA is still enabled. */
+  const deleteLga = async (state: string, lga: string, count: number) => {
+    if (!(await confirmAction({ title: "Delete LGA", message: `Permanently delete ${lga} and its ${count === 1 ? "LCDA" : `${count} LCDAs`}? This cannot be undone. Members who already registered there keep their saved details.`, confirmText: "Delete LGA", destructive: true }))) return;
+    const ok = await perform(`lga-del-${state}-${lga}`, "LGA not deleted", () => apiAdminDeleteLga(state, lga), { title: "LGA deleted", message: `${lga} was removed.` });
+    if (ok && (editingArea?.lga === lga || renamingLga?.lga === lga)) resetAreaForm();
+  };
+
   /* ---------------------------------------------------------------- resources */
   const resetResourceForm = () => {
     setResourceForm(emptyResource); setResourceErrors({}); setResourceImage(null); setResourceRemoveImage(false);
@@ -551,6 +559,7 @@ export default function AdminDashboard() {
     { key: "overview", label: "Overview" },
     { key: "accounts", label: "Accounts" },
     { key: "counselling", label: "Mentoring", count: attention },
+    { key: "reports", label: "Reports" },
     { key: "news", label: "News" },
     { key: "resources", label: "Resources" },
     { key: "scholarships", label: "Scholarships" },
@@ -618,8 +627,15 @@ export default function AdminDashboard() {
           <Row style={{ flexWrap: "wrap", gap: 8 }}>
             <Button title="Post an update" icon="megaphone-outline" variant="secondary" size="sm" disabled={anyBusy} onPress={() => switchSection("news")} />
             <Button title="Invite a mentor" icon="person-add-outline" variant="secondary" size="sm" disabled={anyBusy} onPress={() => switchSection("accounts")} />
+            <Button title="View reports" icon="bar-chart-outline" variant="secondary" size="sm" disabled={anyBusy} onPress={() => switchSection("reports")} />
           </Row>
           <Button title="Refresh platform data" icon="refresh" variant="secondary" loading={loading} disabled={anyBusy} onPress={() => void refresh()} />
+        </> : null}
+
+        {section === "reports" ? <>
+        {/* ------------------------------------------------ reports */}
+        {h("Reports", "Mentors’ feedback on the mentees they attended, members’ ratings of their mentors, and Refer a friend sign-ups.")}
+        <AdminReportsPanel disabled={anyBusy} />
         </> : null}
 
         {section === "news" ? <>
@@ -893,8 +909,14 @@ export default function AdminDashboard() {
 
         {section === "platform" ? <>
         {/* ------------------------------------------------ service areas */}
-        {h("LGA / LCDA access management", `The database is the single source of truth: changes here appear in registration immediately · ${new Set(serviceAreas.map((a) => `${a.state}::${a.lga}`)).size} LGAs, ${serviceAreas.length} LCDAs.`)}
-        <View onLayout={(event: LayoutChangeEvent) => { areaFormY.current = event.nativeEvent.layout.y; }}>
+        {h("LGA / LCDA access management", `Sign-up is open only in enabled areas (the LGAs that have partnered with Dabyles). Changes appear in registration immediately · ${new Set(serviceAreas.map((a) => `${a.state}::${a.lga}`)).size} LGAs, ${serviceAreas.length} LCDAs, ${serviceAreas.filter((a) => a.isActive).length} enabled.`)}
+        {!isSuperAdmin ? (
+          <Card style={{ ...adminCardStyle, flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: colors.brandSurface }}>
+            <IconBadge icon="lock-closed-outline" size={32} />
+            <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>Only the Super Admin (Dabyles) can add, enable, disable, rename or delete LGAs and LCDAs. You can view them here.</Text>
+          </Card>
+        ) : null}
+        {isSuperAdmin ? <View onLayout={(event: LayoutChangeEvent) => { areaFormY.current = event.nativeEvent.layout.y; }}>
           <Card style={adminCardStyle}>
             {title(renamingLga ? "Rename LGA" : editingArea ? "Edit LCDA" : "Add an LCDA", renamingLga ? `Renaming ${renamingLga.lga}. Every LCDA in it moves to the new name.` : editingArea ? `Editing ${editingArea.lcda}.` : "Add an LCDA to an existing LGA, or create a new LGA. Fields marked * are required.")}
             {renamingLga ? (
@@ -910,7 +932,7 @@ export default function AdminDashboard() {
             <Button title={isBusy("area-save") ? "Saving…" : renamingLga ? "Rename LGA" : editingArea ? "Save changes" : "Add LCDA"} loading={isBusy("area-save")} disabled={anyBusy} onPress={() => void submitArea()} />
             {renamingLga || editingArea ? <Button title="Cancel" variant="ghost" disabled={anyBusy} onPress={resetAreaForm} /> : null}
           </Card>
-        </View>
+        </View> : null}
         {serviceAreas.length > 8 ? <Field label="Find an LGA or LCDA" value={areaSearch} onChangeText={setAreaSearch} placeholder="Search" optional autoCapitalize="none" autoCorrect={false} /> : null}
         {(() => {
           const term = areaSearch.trim().toLowerCase();
@@ -938,9 +960,12 @@ export default function AdminDashboard() {
                   </Row>
                   <Row style={{ flexWrap: "wrap", gap: 8 }}>
                     <Button size="sm" title={open ? "Hide LCDAs" : "Show LCDAs"} variant="secondary" disabled={anyBusy} onPress={() => setOpenLgas((c) => ({ ...c, [key]: !c[key] }))} />
+                    {isSuperAdmin ? <>
                     {enabled < group.items.length ? <Button size="sm" title="Enable all" variant="secondary" loading={isBusy(`lga-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void toggleLga(group.state, group.lga, true)} /> : null}
                     {enabled > 0 ? <Button size="sm" title="Disable all" variant="secondary" loading={isBusy(`lga-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void toggleLga(group.state, group.lga, false)} /> : null}
                     <Button size="sm" title="Rename LGA" variant="secondary" disabled={anyBusy} onPress={() => startRenameLga(group.state, group.lga)} />
+                    {enabled === 0 ? <Button size="sm" title="Delete LGA" variant="danger" loading={isBusy(`lga-del-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void deleteLga(group.state, group.lga, group.items.length)} /> : null}
+                    </> : null}
                   </Row>
                   {open ? group.items.filter((i) => !term || group.lga.toLowerCase().includes(term) || i.lcda.toLowerCase().includes(term)).map((area) => (
                     <View key={area.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#EEF2F6" }}>
@@ -948,11 +973,11 @@ export default function AdminDashboard() {
                         <Text style={{ color: colors.ink, fontWeight: "700", flex: 1 }}>{area.lcda}</Text>
                         <Pill label={area.isActive ? "Available" : "Disabled"} tone={area.isActive ? "green" : "red"} />
                       </Row>
-                      <Row style={{ flexWrap: "wrap", gap: 8 }}>
+                      {isSuperAdmin ? <Row style={{ flexWrap: "wrap", gap: 8 }}>
                         <Button size="sm" title="Edit" variant="secondary" disabled={anyBusy} onPress={() => editArea(area)} />
                         <Button size="sm" title={area.isActive ? "Disable" : "Enable"} variant="secondary" loading={isBusy(`area-${area.id}`)} disabled={anyBusy} onPress={() => void toggleServiceArea(area)} />
                         {!area.isActive ? <Button size="sm" title="Delete" variant="danger" loading={isBusy(`area-del-${area.id}`)} disabled={anyBusy} onPress={() => void deleteArea(area)} /> : null}
-                      </Row>
+                      </Row> : null}
                     </View>
                   )) : null}
                 </Card>
@@ -962,7 +987,7 @@ export default function AdminDashboard() {
             {term && !list.length ? emptyCard(`Nothing matches “${areaSearch.trim()}”.`) : null}
           </>;
         })()}
-        {!serviceAreas.length && !loading ? emptyCard("No service areas are configured. Add the first LCDA above.") : null}
+        {!serviceAreas.length && !loading ? emptyCard(isSuperAdmin ? "No service areas are configured. Add the first LCDA above." : "No service areas are configured yet.") : null}
 
         {/* ------------------------------------------------ policies */}
         {h("Policy & Guidelines", "The Terms & Conditions and User Policy Pack, opened from profiles, the mentor workspace and sign-up. New members accept it when they register.")}

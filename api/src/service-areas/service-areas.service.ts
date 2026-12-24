@@ -112,6 +112,19 @@ export class ServiceAreasService {
     return { updated: members };
   }
 
+  /**
+   * Deletes a whole LGA with all its LCDAs. Like a single LCDA, it must be switched off first, so nobody can pick it
+   * while it is being removed. Members who already live there keep their accounts: their profile stores the names.
+   */
+  async removeLga(state: string, lga: string) {
+    const where = { state: clean(state), lga: clean(lga) };
+    const [total, active] = await Promise.all([this.prisma.serviceArea.count({ where }), this.prisma.serviceArea.count({ where: { ...where, isActive: true } })]);
+    if (!total) throw new NotFoundException('LGA not found.');
+    if (active) throw new BadRequestException('Disable every LCDA in this LGA before deleting it.');
+    const result = await this.prisma.serviceArea.deleteMany({ where });
+    return { deleted: result.count };
+  }
+
   /** Deletion is limited to areas that are already disabled; disabling is the normal way to hide an area. */
   async remove(id: string) {
     const area = await this.prisma.serviceArea.findUnique({ where: { id }, select: { id: true, isActive: true } });

@@ -120,6 +120,21 @@ export default function StudentHome() {
         })}
       </View>
 
+      {/* Refer a friend */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Refer a friend. Invite friends to Mentorship+ with your referral code."
+        onPress={() => router.push("/refer")}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20, backgroundColor: colors.brandSurface, borderWidth: 1, borderColor: colors.cardBorder, opacity: pressed ? 0.9 : 1 })}
+      >
+        <IconBadge icon="gift-outline" size={44} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>Refer a friend</Text>
+          <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>Invite friends to Mentorship+ with your referral code.</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.mutedLight} />
+      </Pressable>
+
       {news.items.length ? <>
         <SectionHeader
           title="News & updates"

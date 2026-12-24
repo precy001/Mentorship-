@@ -1,8 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Screen, Button, Card, BackLink, Heading, StepProgress, ErrorState, LoadingBlock, EmptyState, SearchField } from "@/src/components/UI";
 import { colors } from "@/src/lib/theme";
 import { pluralize } from "@/src/lib/format";
@@ -11,6 +11,8 @@ import { apiGetServiceLcdas, apiGetServiceLgas } from "@/src/lib/api";
 type LgaOption = { state: string; lga: string; lcdaCount: number };
 
 export default function RegisterLga() {
+  // A referral link opens this screen with ?ref=CODE; the code is carried to the next step and filled in there.
+  const { ref } = useLocalSearchParams<{ ref?: string }>();
   const [lgas, setLgas] = useState<LgaOption[]>([]);
   const [loadingLgas, setLoadingLgas] = useState(true);
   const [lgaError, setLgaError] = useState("");
@@ -81,6 +83,13 @@ export default function RegisterLga() {
     setConfirmed(false);
   };
 
+  // Only one partner LGA is open (Ikorodu at launch): select it so the person goes straight to their LCDA.
+  useEffect(() => {
+    if (lgas.length === 1 && !selectedLga) chooseLga(lgas[0]);
+    // chooseLga only reads state that is listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lgas, selectedLga]);
+
   const continueNext = () => {
     if (!chosen) {
       AppAlert.alert("Choose your LGA", "Select the Local Government Area where you reside.");
@@ -97,7 +106,7 @@ export default function RegisterLga() {
 
     router.push({
       pathname: "/register-biodata",
-      params: { state: chosen.state, lga: chosen.lga, lcda: selectedLcda },
+      params: { state: chosen.state, lga: chosen.lga, lcda: selectedLcda, ...(typeof ref === "string" && ref.trim() ? { ref: ref.trim() } : {}) },
     });
   };
 
@@ -107,8 +116,20 @@ export default function RegisterLga() {
       <StepProgress step={1} total={2} label="Your location" />
       <Heading
         title="Where are you based?"
-        subtitle="Choose your Local Government Area (LGA), then the LCDA that applies to you. You’ll complete your profile next."
+        subtitle={lgas.length === 1
+          ? "Choose the LCDA that applies to you. You’ll complete your profile next."
+          : "Choose your Local Government Area (LGA), then the LCDA that applies to you. You’ll complete your profile next."}
       />
+
+      {lgas.length ? (
+        <Card style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", backgroundColor: colors.brandSurface, borderColor: colors.brandSurface }}>
+          <Ionicons name="information-circle-outline" size={20} color={colors.primary} style={{ marginTop: 1 }} />
+          <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>
+            Sign-up is open in Local Government Areas that have partnered with Dabyles
+            {lgas.length === 1 ? `: currently ${lgas[0].lga} LGA` : ""}. More areas will open as new partners join.
+          </Text>
+        </Card>
+      ) : null}
 
       {loadingLgas && !lgas.length ? <LoadingBlock label="Loading available service areas…" /> : null}
       {!!lgaError && !loadingLgas ? (
@@ -197,7 +218,7 @@ export default function RegisterLga() {
 
       <Button title="Continue to profile" onPress={continueNext} disabled={loadingLgas || !!lgaError || !lgas.length || loadingLcdas} />
       <Text style={{ color: colors.muted, textAlign: "center", fontSize: 12, lineHeight: 17 }}>
-        Location availability will be expanded before nationwide launch.
+        Don’t see your area? It hasn’t partnered with Dabyles yet, so sign-up isn’t open there.
       </Text>
     </Screen>
   );

@@ -18,7 +18,7 @@ function build(areaResult: 'ok' | 'rejected') {
       return { id: 'a1', state: 'Lagos', lga: 'Alimosho', lcda: 'Egbe-Idimu LCDA' };
     },
   };
-  const service = new AuthService(prisma as never, {} as never, { get: () => undefined, getOrThrow: () => 'x' } as never, { sendActionEmail: async () => undefined } as never, serviceAreas as never);
+  const service = new AuthService(prisma as never, {} as never, { get: () => undefined, getOrThrow: () => 'x' } as never, { sendActionEmail: async () => undefined } as never, serviceAreas as never, { referrerFor: async () => null } as never);
   (service as any).createAndSendToken = async () => undefined;
   (service as any).writeAudit = async () => undefined;
   return { service, created };

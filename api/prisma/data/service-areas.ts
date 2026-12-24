@@ -31,6 +31,15 @@ export const SERVICE_AREAS: readonly ServiceAreaSeed[] = [
 ];
 
 /**
+ * LGAs that have partnered with Dabyles. Only these are open for sign-up on a new database; every other area is
+ * created switched off. On a live database the Super Admin switches areas on and off in the app instead.
+ */
+export const PARTNER_LGAS: readonly (readonly [state: string, lga: string])[] = [['Lagos', 'Ikorodu']];
+
+export const isPartnerLga = (state: string, lga: string) =>
+  PARTNER_LGAS.some(([s, l]) => s.toLowerCase() === state.trim().toLowerCase() && l.toLowerCase() === lga.trim().toLowerCase());
+
+/**
  * Two options from the earlier static list that were grouped under the wrong LGA.
  * They are retired (isActive=false), never deleted.
  */

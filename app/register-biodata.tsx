@@ -11,18 +11,24 @@ import { apiGetMembershipCategories, apiRegister, type MembershipCategory } from
 import { AcceptanceCheckbox } from "@/src/components/PolicyAcceptance";
 import { POLICY_VERSION, signUpStatements } from "@/src/lib/policyDocument";
 
-type Errors = Partial<Record<"name" | "email" | "whatsapp" | "dob" | "nin" | "category" | "subcategory" | "password" | "confirm" | "terms" | "privacy", string>>;
+type Errors = Partial<Record<"name" | "email" | "whatsapp" | "dob" | "nin" | "category" | "subcategory" | "password" | "confirm" | "terms" | "privacy" | "referral", string>>;
 
 // The two required statements from the policy's Schedule IX, word for word, each with its own unticked box.
 const STATEMENTS = signUpStatements();
 
+/** Referral codes: 8 letters and numbers, without I, O, 0 or 1. Spaces and dashes are dropped as people type. */
+const REFERRAL_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
+const normalizeReferral = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+
 export default function RegisterBiodata() {
-  const p = useLocalSearchParams<{ state?: string; lga?: string; lcda?: string }>();
+  const p = useLocalSearchParams<{ state?: string; lga?: string; lcda?: string; ref?: string }>();
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [whatsapp, setWhatsapp] = useState(""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
   // Stored as YYYY-MM-DD; the previous dd/mm/yyyy text was only ever converted to this before submission.
   const [dob, setDob] = useState("");
   const [school, setSchool] = useState(""); const [busy, setBusy] = useState(false);
   const [nin, setNin] = useState("");
+  // Refer a friend: filled in when the person arrived through a friend's referral link.
+  const [referral, setReferral] = useState(() => normalizeReferral(typeof p.ref === "string" ? p.ref : ""));
   const [categories, setCategories] = useState<MembershipCategory[]>([]);
   const [categoryId, setCategoryId] = useState(""); const [subcategoryId, setSubcategoryId] = useState("");
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -68,6 +74,7 @@ export default function RegisterBiodata() {
     else if (!subcategoryId) fail("subcategory", "Choose your account type", "Select a category and the subcategory that best describes you.", "Select a subcategory.");
     if (password.length < 8) fail("password", "Password too short", "Use at least 8 characters.", "Use at least 8 characters.");
     else if (password !== confirm) fail("confirm", "Passwords don't match", "Re-enter the same password in both fields.", "The passwords do not match.");
+    if (referral && !REFERRAL_PATTERN.test(referral)) fail("referral", "Check the referral code", "A referral code has 8 letters and numbers. Check it with the friend who invited you, or leave it empty.", "Enter the 8-character code, or leave it empty.");
     if (!acceptTerms) fail("terms", "Accept the Terms to continue", "Tick the box to confirm that you are at least 18 and agree to the Terms and Conditions and the User Codes and Policies.", "Tick this box to continue.");
     if (!acceptPrivacy) fail("privacy", "Acknowledge the Privacy Notice", "Tick the box to confirm that you have been given the Privacy Notice.", "Tick this box to continue.");
     setErrors(next);
@@ -75,10 +82,14 @@ export default function RegisterBiodata() {
 
     setBusy(true);
     try {
-      await apiRegister({ email: email.trim(), password, displayName: name.trim(), phoneNumber: whatsapp.trim(), dateOfBirth: dob, stateOfResidence: String(p.state || ""), lga: String(p.lga || ""), lcda: String(p.lcda || ""), school: school.trim() || undefined, nin, categoryId, subcategoryId, acceptedPolicyVersion: POLICY_VERSION });
+      await apiRegister({ email: email.trim(), password, displayName: name.trim(), phoneNumber: whatsapp.trim(), dateOfBirth: dob, stateOfResidence: String(p.state || ""), lga: String(p.lga || ""), lcda: String(p.lcda || ""), school: school.trim() || undefined, nin, categoryId, subcategoryId, acceptedPolicyVersion: POLICY_VERSION, ...(referral ? { referralCode: referral } : {}) });
       // Straight to the "Check your inbox (or Spam)" step, so the verification email isn't missed.
       router.replace({ pathname: "/check-email", params: { email: email.trim().toLowerCase() } });
-    } catch (error) { AppAlert.alert("Registration failed", error instanceof Error ? error.message : "We could not create your account. Please try again."); }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "We could not create your account. Please try again.";
+      if (/referral code/i.test(message)) setErrors(current => ({ ...current, referral: "This code wasn’t found. Check it, or leave it empty." }));
+      AppAlert.alert("Registration failed", message);
+    }
     finally { setBusy(false); }
   };
 
@@ -123,6 +134,7 @@ export default function RegisterBiodata() {
       <DatePickerField label="Date of birth" value={dob} onChange={v => { setDob(v); clearError("dob"); }} minDate={`${now.getFullYear() - 100}-01-01`} maxDate={today} defaultView={eighteenYearsAgo} descendingYears placeholder="Select date of birth" required error={errors.dob} disabled={busy} />
       <Field label="National Identification Number (NIN)" icon="card-outline" value={nin} onChangeText={v => { setNin(v.replace(/\D/g, "").slice(0, 11)); clearError("nin"); }} placeholder="11-digit NIN" keyboardType="number-pad" maxLength={11} required helper="Your 11-digit NIN. It stays private to your account." error={errors.nin} editable={!busy} />
       <Field label="School / institution" icon="school-outline" value={school} onChangeText={setSchool} placeholder="Where you study or studied" autoCapitalize="words" optional editable={!busy} />
+      <Field label="Referral code" icon="gift-outline" value={referral} onChangeText={v => { setReferral(normalizeReferral(v)); clearError("referral"); }} placeholder="e.g. K7PQ4ZMB" autoCapitalize="characters" autoCorrect={false} maxLength={8} optional helper="If a friend invited you, enter their code." error={errors.referral} editable={!busy} />
     </Card>
 
     <Card>

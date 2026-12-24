@@ -62,6 +62,10 @@ model User {
   /// The Terms & Conditions and User Policy Pack version accepted at sign-up, and when (both statements ticked).
   policyVersion      String?       @db.VarChar(20)
   policyAcceptedAt   DateTime?
+  /// Personal code for inviting friends (Refer a friend). Created the first time the person opens Refer a friend.
+  referralCode       String?       @unique @db.VarChar(12)
+  /// Who invited this person, when they signed up with a referral code.
+  referredById       String?
   passwordHash       String        @db.VarChar(255)
   displayName        String?       @db.VarChar(160)
   role               UserRole      @default(MEMBER)
@@ -80,9 +84,13 @@ model User {
   activityRecords    ActivityRecord[]
   notifications      UserNotification[]
   newsPosts          NewsPost[]
+  referredBy         User?         @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals          User[]        @relation("Referrals")
+  menteeFeedback     MenteeFeedback[] @relation("MenteeFeedbackMember")
 
   @@index([role, status])
   @@index([createdAt])
+  @@index([referredById])
 }
 
 model UserProfile {
@@ -175,6 +183,7 @@ model CounsellorProfile {
   assignments  DiscussionAssignment[]
   appointments Appointment[]
   ratings      CounsellorRating[]
+  menteeFeedback MenteeFeedback[]
 
   @@index([availability, ratingCount])
 }
@@ -206,6 +215,7 @@ model Discussion {
   messages    DiscussionMessage[]
   assignments DiscussionAssignment[]
   ratings     CounsellorRating[]
+  menteeFeedback MenteeFeedback?
 
   @@index([topicId, status, createdAt])
   @@index([creatorId, status, updatedAt])
@@ -266,6 +276,7 @@ model Appointment {
   counsellor   CounsellorProfile @relation(fields: [counsellorId], references: [id], onDelete: Restrict)
   topic        CounsellingTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
   ratings      CounsellorRating[]
+  menteeFeedback MenteeFeedback?
 
   @@index([counsellorId, status, startsAt])
   @@index([memberId, status, startsAt])
@@ -466,4 +477,29 @@ model NewsPost {
   author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
 
   @@index([isPublished, pinned, publishedAt])
+}
+
+/// A mentor's feedback on a mentee after a session they attended (a completed appointment or discussion).
+/// Seen by the mentor who wrote it and by administrators (Reports); not shown to the member.
+model MenteeFeedback {
+  id            String   @id @default(cuid())
+  counsellorId  String
+  memberId      String
+  appointmentId String?  @unique
+  discussionId  String?  @unique
+  /// How engaged the mentee was, 1 (not at all) to 5 (fully).
+  engagement    Int
+  /// GOOD_PROGRESS, SOME_PROGRESS or NEEDS_SUPPORT.
+  progress      String   @db.VarChar(30)
+  notes         String   @db.VarChar(2000)
+  followUp      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  counsellor    CounsellorProfile @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  member        User     @relation("MenteeFeedbackMember", fields: [memberId], references: [id], onDelete: Cascade)
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  discussion    Discussion?  @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+  @@index([counsellorId, createdAt])
+  @@index([memberId, createdAt])
+  @@index([followUp, createdAt])
 }

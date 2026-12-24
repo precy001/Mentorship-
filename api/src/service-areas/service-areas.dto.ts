@@ -21,6 +21,12 @@ export class RenameLgaDto {
   @Trim() @IsString() @MinLength(2, name('New LGA name', 100).min) @MaxLength(100, name('New LGA name', 100).max) newLga!: string;
 }
 
+/** Identifies one whole LGA (used to delete it). */
+export class LgaDto {
+  @Trim() @IsString() @MinLength(2) @MaxLength(100) state!: string;
+  @Trim() @IsString() @MinLength(2) @MaxLength(100) lga!: string;
+}
+
 export class ServiceAreaActiveDto {
   @IsBoolean({ message: 'isActive must be true or false.' }) isActive!: boolean;
 }

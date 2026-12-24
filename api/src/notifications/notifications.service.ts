@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
-export type NotificationType = 'GENERAL' | 'DISCUSSION' | 'APPOINTMENT' | 'ACCOUNT' | 'RATING' | 'COUNSELLOR';
+export type NotificationType = 'GENERAL' | 'DISCUSSION' | 'APPOINTMENT' | 'ACCOUNT' | 'RATING' | 'COUNSELLOR' | 'REFERRAL';
 type Writer = Pick<Prisma.TransactionClient, 'userNotification'>;
 
 /** Writes a notification inside the caller's transaction, so it exists only if the action it describes committed. */

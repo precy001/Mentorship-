@@ -243,6 +243,11 @@ export class AdminService {
     await this.audit(actorId, 'LGA_RENAMED', 'ServiceArea', null, { state, from: lga, to: newLga, updated: result.updated });
     return result;
   }
+  async deleteLga(actorId: string, state: string, lga: string) {
+    const result = await this.serviceAreas.removeLga(state, lga);
+    await this.audit(actorId, 'LGA_DELETED', 'ServiceArea', null, { state, lga, deleted: result.deleted });
+    return result;
+  }
   async deleteServiceArea(actorId: string, id: string) {
     const result = await this.serviceAreas.remove(id);
     await this.audit(actorId, 'SERVICE_AREA_DELETED', 'ServiceArea', id);

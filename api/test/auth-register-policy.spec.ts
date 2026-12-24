@@ -12,7 +12,7 @@ function build() {
     auditLog: { create: async (args: { data: { action: string; metadata?: unknown } }) => { audits.push(args.data); return {}; } },
   };
   const serviceAreas = { resolveActiveArea: async () => ({ id: 'a1', state: 'Lagos', lga: 'Alimosho', lcda: 'Egbe-Idimu LCDA' }) };
-  const service = new AuthService(prisma as never, {} as never, { get: () => undefined, getOrThrow: () => 'x' } as never, { sendActionEmail: async () => undefined } as never, serviceAreas as never);
+  const service = new AuthService(prisma as never, {} as never, { get: () => undefined, getOrThrow: () => 'x' } as never, { sendActionEmail: async () => undefined } as never, serviceAreas as never, { referrerFor: async () => null } as never);
   (service as any).createAndSendToken = async () => undefined;
   return { service, created, audits };
 }

@@ -61,6 +61,11 @@ class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS?: string;
 
+  /** Where people download the app (Play Store page or APK link), shown on referral link pages. */
+  @IsOptional()
+  @IsString()
+  APP_DOWNLOAD_URL?: string;
+
   @IsOptional()
   @IsInt()
   @Min(1)
