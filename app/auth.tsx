@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
@@ -6,7 +6,7 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { Screen, Button, Field, BackLink, Segmented, Card, IconBadge } from "@/src/components/UI";
 import { colors } from "@/src/lib/theme";
 import { toAppUser, useApp } from "@/src/context/AppContext";
-import { apiLogin, apiResendVerification } from "@/src/lib/api";
+import { apiLogin, apiResendVerification, SLOW_SERVER_HINT_MS } from "@/src/lib/api";
 
 type Mode = "signin" | "signup";
 
@@ -24,6 +24,13 @@ export default function AuthScreen() {
   const [errors, setErrors] = useState<{ email?: string | null; password?: string | null }>({});
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
+  // Shown when signing in takes a while: the server may be waking up (it sleeps when nobody has used it for a while).
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) { setSlow(false); return; }
+    const timer = setTimeout(() => setSlow(true), SLOW_SERVER_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [busy]);
   const submitting = useRef(false);
   const { login } = useApp();
   const navigation = useNavigation();
@@ -169,6 +176,11 @@ export default function AuthScreen() {
             />
           </View>
           <Button title={busy ? "Please wait…" : "Sign in"} loading={busy} onPress={() => void submit()} />
+          {slow ? (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center" }}>
+              Connecting to the server… The first sign-in after a quiet spell can take up to a minute.
+            </Text>
+          ) : null}
         </View>
       ) : (
         <View style={{ gap: 16 }}>

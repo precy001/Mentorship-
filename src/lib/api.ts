@@ -6,7 +6,14 @@ import { fetch as expoFetch } from "expo/fetch";
 
 const TOKEN_KEY = "mentorship-plus-access-token-v1";
 const REFRESH_KEY = "mentorship-plus-refresh-token-v1";
-const REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * How long to wait for the server. The API runs on Render's free plan, which puts it to sleep after 15 minutes
+ * without traffic and takes about a minute to wake on the next request. 15 seconds cut that wake-up short, so the
+ * first sign-in after a quiet spell failed with "Fetch request has been canceled". A phone with no connection
+ * still fails at once; only a slow server makes a request wait this long.
+ */
+const REQUEST_TIMEOUT_MS = 75_000;
+export const SLOW_SERVER_HINT_MS = 8_000;
 
 function resolveBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
@@ -185,9 +192,11 @@ async function sendRequest<T>(
       },
     );
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
+    // Our own time limit ran out. expo/fetch reports this as "Fetch request has been canceled", not as an
+    // AbortError, so check the signal rather than the error's name.
+    if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
       throw new Error(
-        `The request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds. Check that the Mentorship+ API is running and your phone can reach ${API_BASE_URL}.`,
+        "The Mentorship+ server took too long to respond. If nobody has used it for a while, it can take about a minute to start up. Please try again in a moment.",
       );
     }
 
