@@ -33,3 +33,8 @@ test("it leaves out mentors with nothing in the period, and never includes mento
 test("12 months reads naturally", () => {
   assert.match(reportSummaryText({ ...report, period: { days: 365, since: report.period.since } }), /the last 12 months/);
 });
+
+test("the summary names the LGA it covers", () => {
+  assert.match(reportSummaryText(report), /· every LGA/);
+  assert.match(reportSummaryText({ ...report, area: { state: "Lagos", lga: "Ikorodu" } }), /· Ikorodu LGA, Lagos/);
+});

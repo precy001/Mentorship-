@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { AppointmentStatus, DiscussionStatus, UserRole } from '@prisma/client';
+import { AppointmentStatus, DiscussionStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { adminScope, memberInArea, type Area } from '../common/admin-scope';
 
 export const REPORT_PERIODS = [7, 30, 90, 365] as const;
 const PROGRESS = ['GOOD_PROGRESS', 'SOME_PROGRESS', 'NEEDS_SUPPORT'] as const;
@@ -15,7 +17,18 @@ const nameOf = (user: { displayName: string | null; email: string } | null | und
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async summary(days: number, followUpOnly = false) {
+  /**
+   * One LGA's report for an LGA admin; for the Super Admin, every LGA and state, or one LGA when `filter` names it.
+   * Everything is counted by the member's sign-up LGA (mentors: by their own LGA).
+   */
+  async summary(actor: AuthenticatedUser, days: number, followUpOnly = false, filter?: Partial<Area>) {
+    const scope = adminScope(actor);
+    const wantState = filter?.state?.trim() || '';
+    const wantLga = filter?.lga?.trim() || '';
+    const area: Area | null = scope.all ? (wantState && wantLga ? { state: wantState, lga: wantLga } : null) : scope.area;
+    // The Super Admin can also look at a whole state.
+    const stateOnly = scope.all && wantState && !wantLga ? wantState : null;
+    const m: Prisma.UserWhereInput = area ? memberInArea(area) : stateOnly ? { profile: { is: { stateOfResidence: stateOnly } } } : {};
     const period = (REPORT_PERIODS as readonly number[]).includes(days) ? days : 30;
     const since = new Date(Date.now() - period * 24 * 60 * 60 * 1000);
     const inPeriod = { gte: since };
@@ -26,11 +39,11 @@ export class ReportsService {
       ratingsByStatus, ratingsByMentor, feedbackByMentor, appointmentsByMentor, discussionsByMentor, mentors,
       referralsJoined, referralsPending, topReferrerRows, recentRatings,
     ] = await Promise.all([
-      this.prisma.menteeFeedback.groupBy({ by: ['progress'], where: { createdAt: inPeriod }, _count: { _all: true } }),
-      this.prisma.menteeFeedback.count({ where: { createdAt: inPeriod, followUp: true } }),
-      this.prisma.menteeFeedback.aggregate({ where: { createdAt: inPeriod }, _avg: { engagement: true } }),
+      this.prisma.menteeFeedback.groupBy({ by: ['progress'], where: { createdAt: inPeriod, member: m }, _count: { _all: true } }),
+      this.prisma.menteeFeedback.count({ where: { createdAt: inPeriod, followUp: true, member: m } }),
+      this.prisma.menteeFeedback.aggregate({ where: { createdAt: inPeriod, member: m }, _avg: { engagement: true } }),
       this.prisma.menteeFeedback.findMany({
-        where: { createdAt: inPeriod, ...(followUpOnly ? { followUp: true } : {}) },
+        where: { createdAt: inPeriod, member: m, ...(followUpOnly ? { followUp: true } : {}) },
         orderBy: { createdAt: 'desc' }, take: 30,
         select: {
           id: true, createdAt: true, engagement: true, progress: true, notes: true, followUp: true,
@@ -40,29 +53,29 @@ export class ReportsService {
           discussion: { select: { title: true, topic: { select: { name: true } } } },
         },
       }),
-      this.prisma.appointment.count({ where: { status: AppointmentStatus.COMPLETED, completedAt: inPeriod } }),
-      this.prisma.discussion.count({ where: { status: DiscussionStatus.COMPLETED, completedAt: inPeriod } }),
-      this.prisma.appointment.count({ where: { status: AppointmentStatus.COMPLETED, completedAt: inPeriod, menteeFeedback: null } }),
-      this.prisma.discussion.count({ where: { status: DiscussionStatus.COMPLETED, completedAt: inPeriod, menteeFeedback: null, assignments: { some: {} } } }),
-      this.prisma.counsellorRating.groupBy({ by: ['moderationStatus'], where: { createdAt: inPeriod }, _count: { _all: true }, _avg: { score: true } }),
-      this.prisma.counsellorRating.groupBy({ by: ['counsellorId', 'moderationStatus'], where: { createdAt: inPeriod }, _count: { _all: true }, _avg: { score: true } }),
-      this.prisma.menteeFeedback.groupBy({ by: ['counsellorId'], where: { createdAt: inPeriod }, _count: { _all: true } }),
-      this.prisma.appointment.groupBy({ by: ['counsellorId'], where: { status: AppointmentStatus.COMPLETED, completedAt: inPeriod }, _count: { _all: true } }),
+      this.prisma.appointment.count({ where: { status: AppointmentStatus.COMPLETED, completedAt: inPeriod, member: m } }),
+      this.prisma.discussion.count({ where: { status: DiscussionStatus.COMPLETED, completedAt: inPeriod, creator: m } }),
+      this.prisma.appointment.count({ where: { status: AppointmentStatus.COMPLETED, completedAt: inPeriod, menteeFeedback: null, member: m } }),
+      this.prisma.discussion.count({ where: { status: DiscussionStatus.COMPLETED, completedAt: inPeriod, menteeFeedback: null, assignments: { some: {} }, creator: m } }),
+      this.prisma.counsellorRating.groupBy({ by: ['moderationStatus'], where: { createdAt: inPeriod, author: m }, _count: { _all: true }, _avg: { score: true } }),
+      this.prisma.counsellorRating.groupBy({ by: ['counsellorId', 'moderationStatus'], where: { createdAt: inPeriod, author: m }, _count: { _all: true }, _avg: { score: true } }),
+      this.prisma.menteeFeedback.groupBy({ by: ['counsellorId'], where: { createdAt: inPeriod, member: m }, _count: { _all: true } }),
+      this.prisma.appointment.groupBy({ by: ['counsellorId'], where: { status: AppointmentStatus.COMPLETED, completedAt: inPeriod, member: m }, _count: { _all: true } }),
       // When a discussion is completed its mentor's assignment is released with the reason COMPLETED.
-      this.prisma.discussionAssignment.groupBy({ by: ['counsellorId'], where: { releaseReason: DiscussionStatus.COMPLETED, releasedAt: inPeriod }, _count: { _all: true } }),
+      this.prisma.discussionAssignment.groupBy({ by: ['counsellorId'], where: { releaseReason: DiscussionStatus.COMPLETED, releasedAt: inPeriod, discussion: { creator: m } }, _count: { _all: true } }),
       this.prisma.counsellorProfile.findMany({
-        where: { user: { role: UserRole.COUNSELLOR } },
+        where: { user: { role: UserRole.COUNSELLOR }, ...(area ? { state: area.state, lga: area.lga } : stateOnly ? { state: stateOnly } : {}) },
         select: { id: true, averageRating: true, ratingCount: true, user: { select: { displayName: true, email: true, status: true } } },
       }),
-      this.prisma.user.count({ where: { referredById: { not: null }, emailVerifiedAt: { not: null }, createdAt: inPeriod } }),
-      this.prisma.user.count({ where: { referredById: { not: null }, emailVerifiedAt: null, createdAt: inPeriod } }),
+      this.prisma.user.count({ where: { referredById: { not: null }, emailVerifiedAt: { not: null }, createdAt: inPeriod, ...m } }),
+      this.prisma.user.count({ where: { referredById: { not: null }, emailVerifiedAt: null, createdAt: inPeriod, ...m } }),
       this.prisma.user.groupBy({
-        by: ['referredById'], where: { referredById: { not: null }, emailVerifiedAt: { not: null }, createdAt: inPeriod },
+        by: ['referredById'], where: { referredById: { not: null }, emailVerifiedAt: { not: null }, createdAt: inPeriod, ...m },
         _count: { _all: true }, orderBy: { _count: { referredById: 'desc' } }, take: 5,
       }),
       // What members wrote about their mentors (rejected ratings are left out).
       this.prisma.counsellorRating.findMany({
-        where: { createdAt: inPeriod, moderationStatus: { not: 'REJECTED' }, feedback: { not: null } },
+        where: { createdAt: inPeriod, moderationStatus: { not: 'REJECTED' }, feedback: { not: null }, author: m },
         orderBy: { createdAt: 'desc' }, take: 20,
         select: {
           id: true, score: true, feedback: true, moderationStatus: true, createdAt: true,
@@ -103,6 +116,8 @@ export class ReportsService {
 
     return {
       period: { days: period, since: since.toISOString() },
+      /** What this report covers: one LGA, a whole state (lga null), or null for every LGA and state. */
+      area: area ?? (stateOnly ? { state: stateOnly, lga: null } : null),
       sessions: { completed: appointmentsCompleted + discussionsCompleted, appointments: appointmentsCompleted, discussions: discussionsCompleted },
       menteeFeedback: {
         total: feedbackTotal,

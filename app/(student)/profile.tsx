@@ -12,8 +12,11 @@ import { apiGetMembershipCategories, apiUpdateMembership, apiUpdateProfile, apiU
 import { DatePickerField } from "@/src/components/Forms";
 import { Field } from "@/src/components/UI";
 import { normalizePhone, toDateString, validateDateString, validateLength, validatePhone } from "@/src/lib/validation";
+import { useTheme } from "@/src/context/ThemeContext";
+import { AppearanceSetting } from "@/src/components/AppearanceSetting";
 
 export default function Profile() {
+  useTheme();
   const app = useApp();
   const [uploading, setUploading] = useState(false);
   const [categories, setCategories] = useState<MembershipCategory[]>([]);
@@ -125,7 +128,7 @@ export default function Profile() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
           <Pressable accessibilityRole="button" accessibilityLabel={app.user?.avatarUrl ? "Change profile picture" : "Add profile picture"} disabled={uploading} onPress={() => void changePicture()}>
             <Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={80} />
-            <View style={{ position: "absolute", right: -6, bottom: -6, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.white, alignItems: "center", justifyContent: "center" }}>
+            <View style={{ position: "absolute", right: -6, bottom: -6, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.surface, alignItems: "center", justifyContent: "center" }}>
               <Ionicons name={uploading ? "cloud-upload-outline" : "camera"} size={15} color={colors.white} />
             </View>
           </Pressable>
@@ -178,6 +181,8 @@ export default function Profile() {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         {stats.map(stat => <StatTile key={stat.label} label={stat.label} value={stat.value} icon={stat.icon} />)}
       </View>
+
+      <AppearanceSetting />
 
       <ListGroup>
         <ListRow icon="heart-outline" title="Saved items" subtitle="Resources, scholarships and grants you’ve saved" onPress={() => router.push({ pathname: "/feature/[slug]", params: { slug: "saved" } })} />

@@ -14,6 +14,7 @@ import {
   receiptFor, stillPending, unseenFromOtherSide, withMessage,
 } from "@/src/lib/receipts";
 import { playSound, preloadSounds, stopSounds, useConversationSounds } from "@/src/lib/sounds";
+import { useTheme } from "@/src/context/ThemeContext";
 
 const MESSAGE_MAX = 5000;
 type Conversation = DiscussionRecord & { messages: DiscussionMessage[] };
@@ -29,6 +30,7 @@ function Ticks({ receipt }: { receipt: Receipt }) {
 }
 
 export default function DiscussionDetail() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const app = useApp();
   const insets = useSafeAreaInsets();
@@ -337,7 +339,7 @@ export default function DiscussionDetail() {
         accessibilityState={{ disabled: !canSend }}
         disabled={!canSend}
         onPress={send}
-        style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, backgroundColor: canSend ? colors.primary : "#C7CCEF", alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}
+        style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, backgroundColor: canSend ? colors.primary : colors.sendDisabled, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}
       >
         <Ionicons name="send" size={20} color={colors.white} />
       </Pressable>

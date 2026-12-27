@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/src/lib/theme";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -13,6 +14,7 @@ const tabIcon = (active: IconName, inactive: IconName) =>
   };
 
 export default function StudentLayout() {
+  useTheme();
   const insets = useSafeAreaInsets();
   return (
     <Tabs

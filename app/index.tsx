@@ -6,20 +6,21 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, shadows } from "@/src/lib/theme";
 import { useApp } from "@/src/context/AppContext";
+import { useTheme } from "@/src/context/ThemeContext";
 
 /** Splash-only tokens: a clean white canvas, the Mentorship+ blue, and the fresh green from the logo's "+". */
-const CANVAS = "#FFFFFF";
-const HALO_OUTER = "#F4F5FF";
-const HALO_INNER = "#E9ECFF";
+// The canvas and halo follow the light/dark theme (colors.canvas, haloOuter, haloInner); the logo's green doesn't.
 const LOGO_GREEN = "#22C55E";
 const MAX_WIDTH = 480;
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
-const CHIPS: { icon: IconName; label: string; tint: string; color: string }[] = [
+// Built when drawn, so the chips take the current theme's colours.
+const chipList = (): { icon: IconName; label: string; tint: string; color: string }[] => [
   { icon: "chatbubble-ellipses", label: "Mentors", tint: colors.accentTint, color: colors.primary },
-  { icon: "book", label: "Resources", tint: "#DCFCE7", color: colors.success },
+  { icon: "book", label: "Resources", tint: colors.successBg, color: colors.success },
   { icon: "school", label: "Scholarships", tint: colors.accentTint, color: colors.primary },
 ];
+const CHIP_COUNT = 3;
 
 /**
  * Splash / welcome screen. It never blocks: the session check runs in parallel and everyone else can tap a
@@ -27,6 +28,7 @@ const CHIPS: { icon: IconName; label: string; tint: string; color: string }[] = 
  * for the person's dashboard (see app/_layout.tsx), so this screen does not navigate on its own.
  */
 export default function Welcome() {
+  const { scheme } = useTheme();
   const app = useApp();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -37,7 +39,7 @@ export default function Welcome() {
   // ---- Motion ----
   const halo = useRef(new Animated.Value(0)).current;
   const tile = useRef(new Animated.Value(0)).current;
-  const chips = useRef(CHIPS.map(() => new Animated.Value(0))).current;
+  const chips = useRef(Array.from({ length: CHIP_COUNT }, () => new Animated.Value(0))).current;
   const copy = useRef(new Animated.Value(0)).current;
   const actions = useRef(new Animated.Value(0)).current;
   const float = useRef(new Animated.Value(0)).current;
@@ -105,8 +107,8 @@ export default function Welcome() {
   const headline = compact ? 31 : 36;
 
   return (
-    <View style={{ flex: 1, backgroundColor: CANVAS }}>
-      <StatusBar style="dark" />
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} bounces={false} showsVerticalScrollIndicator={false} overScrollMode="never">
         <View style={{ flex: 1, width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", paddingHorizontal: 24, paddingTop: insets.top + 14, paddingBottom: Math.max(insets.bottom, 16) + 10 }}>
           {/* Brand bar */}
@@ -124,14 +126,14 @@ export default function Welcome() {
           <View onLayout={onHeroLayout} style={{ flex: 1, minHeight: 280, maxHeight: 420, marginTop: compact ? 6 : 14, alignItems: "center" }}>
             {S > 0 && (
               <View style={{ width: S, height: S }}>
-                <Animated.View pointerEvents="none" style={{ position: "absolute", left: S / 2 - S * 0.5, top: cy - S * 0.5, width: S, height: S, borderRadius: S, backgroundColor: HALO_OUTER, opacity: halo, transform: [{ scale: halo.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }} />
-                <Animated.View pointerEvents="none" style={{ position: "absolute", left: S / 2 - S * 0.35, top: cy - S * 0.35, width: S * 0.7, height: S * 0.7, borderRadius: S, backgroundColor: HALO_INNER, opacity: halo, transform: [{ scale: halo.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }} />
+                <Animated.View pointerEvents="none" style={{ position: "absolute", left: S / 2 - S * 0.5, top: cy - S * 0.5, width: S, height: S, borderRadius: S, backgroundColor: colors.haloOuter, opacity: halo, transform: [{ scale: halo.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }} />
+                <Animated.View pointerEvents="none" style={{ position: "absolute", left: S / 2 - S * 0.35, top: cy - S * 0.35, width: S * 0.7, height: S * 0.7, borderRadius: S, backgroundColor: colors.haloInner, opacity: halo, transform: [{ scale: halo.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }} />
 
                 <Animated.View style={{ position: "absolute", left: S / 2 - tileSize / 2, top: cy - tileSize / 2, width: tileSize, height: tileSize, opacity: tile, transform: [{ scale: tile.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }], shadowColor: colors.primary, shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.35, shadowRadius: 22, elevation: 12, borderRadius: tileSize * 0.28, backgroundColor: colors.primary }}>
                   <Image source={require("../assets/guidance-logo.png")} style={{ width: "100%", height: "100%", borderRadius: tileSize * 0.28 }} resizeMode="cover" accessibilityElementsHidden importantForAccessibility="no" />
                 </Animated.View>
 
-                {CHIPS.map((chip, i) => (
+                {chipList().map((chip, i) => (
                   <Animated.View
                     key={chip.label}
                     accessibilityElementsHidden

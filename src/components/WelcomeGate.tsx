@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "@/src/context/AppContext";
 import { colors } from "@/src/lib/theme";
 import { Button } from "@/src/components/UI";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Step = { icon: React.ComponentProps<typeof Ionicons>["name"]; title: string; body: string };
 
@@ -30,6 +31,7 @@ const ADMIN_STEPS: Step[] = [
  * so it never returns on later sign-ins or on another device.
  */
 export function WelcomeGate() {
+  useTheme();
   const app = useApp();
   const insets = useSafeAreaInsets();
   const segments = useSegments();

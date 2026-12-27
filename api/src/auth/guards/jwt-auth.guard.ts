@@ -27,12 +27,12 @@ export class JwtAuthGuard implements CanActivate {
     if (!payload.sub) throw new UnauthorizedException('Invalid access token.');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true, role: true, status: true, emailVerifiedAt: true },
+      select: { id: true, email: true, role: true, status: true, emailVerifiedAt: true, adminState: true, adminLga: true },
     });
     if (!user || user.status !== 'ACTIVE' || !user.emailVerifiedAt) {
       throw new UnauthorizedException('This account cannot access protected resources.');
     }
-    request.user = { id: user.id, email: user.email, role: user.role, status: user.status };
+    request.user = { id: user.id, email: user.email, role: user.role, status: user.status, adminState: user.adminState, adminLga: user.adminLga };
     return true;
   }
 }

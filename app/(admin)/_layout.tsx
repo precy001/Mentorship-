@@ -1,2 +1,7 @@
 import { Stack } from "expo-router";
-export default function AdminLayout() { return <Stack screenOptions={{ headerShown: false }} />; }
+import { useTheme } from "@/src/context/ThemeContext";
+
+export default function AdminLayout() {
+  const { colors } = useTheme();
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
+}

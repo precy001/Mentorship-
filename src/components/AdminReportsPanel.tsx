@@ -2,23 +2,24 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Share, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, Chip, EmptyState, ErrorState, LoadingBlock, Pill, Row, Segmented, StatTile } from "@/src/components/UI";
-import { colors } from "@/src/lib/theme";
+import { colors, themed } from "@/src/lib/theme";
 import { formatDateTime } from "@/src/lib/format";
 import { errorMessage, isSessionExpired } from "@/src/lib/feedback";
 import { useApp } from "@/src/context/AppContext";
 import { AppAlert } from "@/src/lib/alert";
-import { apiAdminReport, MENTEE_PROGRESS_LABELS, type AdminReport, type MenteeProgress, type ReportPeriod } from "@/src/lib/api";
+import { apiAdminReport, lgaLabel, MENTEE_PROGRESS_LABELS, type AdminReport, type LgaRef, type MenteeProgress, type ReportPeriod } from "@/src/lib/api";
+import { SelectField } from "@/src/components/Forms";
 import { reportSummaryText } from "@/src/lib/reports";
 
-const cardStyle = { borderRadius: 18, borderColor: "#E5EBEF", backgroundColor: "#FFFFFF" };
+const cardStyle = themed(() => ({ borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface }));
 const PERIODS: { label: string; value: `${ReportPeriod}` }[] = [
   { label: "7 days", value: "7" }, { label: "30 days", value: "30" }, { label: "90 days", value: "90" }, { label: "12 months", value: "365" },
 ];
-const PROGRESS_TONE: Record<MenteeProgress, { pill: "green" | "amber" | "red"; bar: string }> = {
+const PROGRESS_TONE: Record<MenteeProgress, { pill: "green" | "amber" | "red"; bar: string }> = themed(() => ({
   GOOD_PROGRESS: { pill: "green", bar: colors.success },
   SOME_PROGRESS: { pill: "amber", bar: colors.warning },
   NEEDS_SUPPORT: { pill: "red", bar: colors.error },
-};
+}));
 const MENTORS_FIRST = 8;
 
 /**
@@ -26,10 +27,17 @@ const MENTORS_FIRST = 8;
  * their mentors, and Refer a friend sign-ups, for one period at a time. Read-only. Its own component with its own
  * data, so the admin screen only has to show it.
  */
-export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
+export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
+  disabled?: boolean;
+  /** Super Admin: every LGA, or one LGA at a time. */
+  lgaOptions?: { label: string; value: string }[];
+  /** LGA admin: the server always reports on this LGA. */
+  fixedArea?: LgaRef | null;
+}) {
   const app = useApp();
   const [period, setPeriod] = useState<ReportPeriod>(30);
   const [followUpOnly, setFollowUpOnly] = useState(false);
+  const [areaValue, setAreaValue] = useState("");
   const [report, setReport] = useState<AdminReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -37,11 +45,13 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
   const [allMentors, setAllMentors] = useState(false);
   const request = useRef(0);
 
-  const load = useCallback(async (days: ReportPeriod, onlyFollowUp: boolean) => {
+  const load = useCallback(async (days: ReportPeriod, onlyFollowUp: boolean, areaKey = "") => {
     const id = ++request.current;
     setLoading(true);
     try {
-      const next = await apiAdminReport(days, onlyFollowUp);
+      // "Lagos::Ikorodu" = one LGA, "Lagos::" = the whole state, "" = everywhere.
+      const [state, lga] = areaKey.split("::");
+      const next = await apiAdminReport(days, onlyFollowUp, state ? { state, lga: lga || null } : null);
       if (id !== request.current) return;
       setReport(next);
       setLoadError(null);
@@ -56,7 +66,7 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
     }
   }, [app]);
 
-  useEffect(() => { void load(period, followUpOnly); }, [load, period, followUpOnly]);
+  useEffect(() => { void load(period, followUpOnly, areaValue); }, [load, period, followUpOnly, areaValue]);
 
   const share = async () => {
     if (!report) return;
@@ -65,7 +75,7 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
 
   if (!report) {
     return loadError
-      ? <ErrorState title="Reports unavailable" message={loadError} onRetry={() => void load(period, followUpOnly)} />
+      ? <ErrorState title="Reports unavailable" message={loadError} onRetry={() => void load(period, followUpOnly, areaValue)} />
       : <LoadingBlock label="Loading reports…" />;
   }
 
@@ -75,6 +85,9 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
 
   return (
     <View style={{ gap: 14, opacity: loading ? 0.6 : 1 }}>
+      {lgaOptions ? (
+        <SelectField label="LGA" value={areaValue} options={[{ label: "Every LGA and state", value: "" }, ...lgaOptions]} onChange={setAreaValue} disabled={disabled || loading} />
+      ) : fixedArea ? <Text style={{ color: colors.muted, fontSize: 12 }}>{lgaLabel(fixedArea, true)} only.</Text> : null}
       <Segmented<`${ReportPeriod}`> value={`${period}`} disabled={disabled || loading} onChange={(value) => setPeriod(Number(value) as ReportPeriod)} options={PERIODS} />
       <Text style={{ color: colors.muted, fontSize: 12 }}>Since {formatDateTime(report.period.since)}{loading ? " · Updating…" : ""}</Text>
       {loadError ? <Text style={{ color: colors.error, fontSize: 12 }}>{loadError}</Text> : null}
@@ -112,7 +125,7 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
       {fb.recent.length ? fb.recent.map((item) => {
         const open = !!expanded[item.id];
         return (
-          <Card key={item.id} style={{ ...cardStyle, gap: 8, ...(item.followUp ? { borderColor: "#FCD34D" } : null) }}>
+          <Card key={item.id} style={{ ...cardStyle, gap: 8, ...(item.followUp ? { borderColor: colors.warningBorder } : null) }}>
             <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.member}</Text>
@@ -141,7 +154,7 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
           Members’ ratings of their mentors in this period: {report.memberRatings.approved} approved, {report.memberRatings.pending} awaiting review, {report.memberRatings.rejected} rejected. Only approved ratings count towards averages.
         </Text>
         {report.mentors.length ? mentors.map((mentor, index) => (
-          <View key={mentor.id} style={{ gap: 4, paddingTop: index ? 10 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: "#EEF2F6" }}>
+          <View key={mentor.id} style={{ gap: 4, paddingTop: index ? 10 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
             <Row style={{ justifyContent: "space-between" }}>
               <Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }} numberOfLines={1}>{mentor.name}</Text>
               <Text style={{ color: colors.ink, fontWeight: "800" }}>{mentor.overallRating === null ? "No rating" : `★ ${mentor.overallRating.toFixed(1)}`}</Text>
@@ -160,7 +173,7 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>What members said about their mentors</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Written feedback left with a rating. Ratings still to review are approved or rejected under Mentoring.</Text>
         {report.memberRatings.recent.length ? report.memberRatings.recent.map((item, index) => (
-          <View key={item.id} style={{ gap: 4, paddingTop: index ? 10 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: "#EEF2F6" }}>
+          <View key={item.id} style={{ gap: 4, paddingTop: index ? 10 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
             <Row style={{ justifyContent: "space-between" }}>
               <Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }} numberOfLines={1}>{item.score}/5 for {item.mentor}</Text>
               {item.status === "PENDING" ? <Pill label="To review" tone="amber" /> : null}
@@ -186,7 +199,7 @@ export function AdminReportsPanel({ disabled }: { disabled?: boolean }) {
       </Card>
 
       <Button title="Share this summary" icon="share-outline" variant="secondary" disabled={disabled} onPress={() => void share()} />
-      <Button title="Refresh reports" icon="refresh" variant="ghost" loading={loading} disabled={disabled} onPress={() => void load(period, followUpOnly)} />
+      <Button title="Refresh reports" icon="refresh" variant="ghost" loading={loading} disabled={disabled} onPress={() => void load(period, followUpOnly, areaValue)} />
     </View>
   );
 }

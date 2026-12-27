@@ -19,7 +19,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { colors, layout, radii, shadows, spacing } from "@/src/lib/theme";
+import { colors, layout, radii, shadows, spacing, themed } from "@/src/lib/theme";
 import { initialOf, type Tone } from "@/src/lib/format";
 
 export type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -265,14 +265,14 @@ export function Divider() {
   return <View style={{ height: 1, backgroundColor: colors.line }} />;
 }
 
-const toneColors: Record<Tone, { bg: string; fg: string }> = {
-  blue: { bg: colors.softBlue, fg: colors.navy },
+const toneColors: Record<Tone, { bg: string; fg: string }> = themed(() => ({
+  blue: { bg: colors.softBlue, fg: colors.navyText },
   green: { bg: colors.successBg, fg: colors.success },
   amber: { bg: colors.warningBg, fg: colors.warning },
   red: { bg: colors.errorBg, fg: colors.error },
-  purple: { bg: "#F0EDFF", fg: "#5B4BB0" },
+  purple: { bg: colors.purpleBg, fg: colors.purpleFg },
   neutral: { bg: colors.surfaceSecondary, fg: colors.muted },
-};
+}));
 
 export function Pill({ label, tone = "blue" }: { label: string; tone?: Tone }) {
   const { bg, fg } = toneColors[tone];
@@ -687,7 +687,7 @@ export function StatTile({
     <View
       accessible
       accessibilityLabel={`${label}: ${value}${hint ? `, ${hint}` : ""}`}
-      style={[styles.stat, highlight && { borderColor: colors.warning, backgroundColor: "#FFFBEB" }]}
+      style={[styles.stat, highlight && { borderColor: colors.warning, backgroundColor: colors.warningSoftBg }]}
     >
       {icon ? <IconBadge icon={icon} tone={tone} size={36} /> : null}
       <View style={{ gap: 1 }}>
@@ -882,7 +882,7 @@ export function Row({ children, style }: { children: React.ReactNode; style?: Vi
   return <View style={[styles.row, style]}>{children}</View>;
 }
 
-export const styles = StyleSheet.create({
+export const styles = themed(() => StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
   screen: {
     paddingHorizontal: spacing.xl,
@@ -946,10 +946,10 @@ export const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 3,
   },
-  secondary: { backgroundColor: "#EEF0FF", borderWidth: 1, borderColor: colors.brandBorder },
+  secondary: { backgroundColor: colors.secondaryButtonBg, borderWidth: 1, borderColor: colors.brandBorder },
   ghost: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.line },
-  danger: { backgroundColor: colors.error },
-  dangerSoft: { backgroundColor: colors.errorBg, borderWidth: 1, borderColor: "#FBCACA" },
+  danger: { backgroundColor: colors.dangerSolid },
+  dangerSoft: { backgroundColor: colors.errorBg, borderWidth: 1, borderColor: colors.errorSoftBorder },
   buttonContent: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   buttonText: { fontWeight: "800", fontSize: 15, letterSpacing: 0.1, textAlign: "center" },
   disabled: { opacity: 0.45 },
@@ -993,7 +993,7 @@ export const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: "#CBD5E1",
+    borderColor: colors.radioBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1028,7 +1028,7 @@ export const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: colors.errorBg,
     borderWidth: 1,
-    borderColor: "#F3B5B5",
+    borderColor: colors.errorBorder,
   },
   fieldWrap: { gap: 7, marginBottom: spacing.xs },
   label: { fontSize: 13, fontWeight: "700", color: colors.ink },
@@ -1036,17 +1036,17 @@ export const styles = StyleSheet.create({
     minHeight: 54,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#DCE3EC",
-    backgroundColor: "#FCFDFE",
+    borderColor: colors.inputBorder,
+    backgroundColor: colors.inputBg,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  inputFocused: { borderColor: colors.primary, borderWidth: 1.5, backgroundColor: colors.white },
+  inputFocused: { borderColor: colors.primary, borderWidth: 1.5, backgroundColor: colors.surface },
   inputText: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 14, minHeight: 52 },
   multilineText: { minHeight: 104, textAlignVertical: "top" },
-  inputError: { borderColor: colors.error, backgroundColor: "#FFF8F8" },
+  inputError: { borderColor: colors.error, backgroundColor: colors.errorInputBg },
   inputDisabled: { opacity: 0.6 },
   required: { color: colors.error, fontWeight: "800" },
   optional: { color: colors.muted, fontWeight: "500" },
@@ -1055,7 +1055,7 @@ export const styles = StyleSheet.create({
   pill: { alignSelf: "flex-start", paddingHorizontal: 11, paddingVertical: 6, borderRadius: radii.pill },
   pillText: { fontSize: 11, fontWeight: "700", letterSpacing: 0.15 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
-});
+}));
 
 // For screens with a bar docked above the keyboard (the chat's message box). "padding" on both platforms: on
 // Android the window no longer resizes for the keyboard (edge-to-edge), so leaving it to the system left the

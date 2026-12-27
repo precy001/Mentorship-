@@ -8,6 +8,7 @@ import { colors } from "@/src/lib/theme";
 import { useApp } from "@/src/context/AppContext";
 import { apiResendVerification, apiVerifyEmail } from "@/src/lib/api";
 import { homeHrefFor, leaveScreen } from "@/src/lib/routes";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Status =
   | { kind: "idle" }
@@ -23,6 +24,7 @@ const MIN_TOKEN_LENGTH = 32;
  * content even when the app was launched (or brought back) by the link and is still settling.
  */
 export default function VerifyEmailScreen() {
+  useTheme();
   const params = useLocalSearchParams<{ token?: string; email?: string }>();
   const app = useApp();
   const [token, setToken] = useState(typeof params.token === "string" ? params.token : "");

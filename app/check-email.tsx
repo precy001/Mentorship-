@@ -6,6 +6,7 @@ import { Screen, Heading, Card, Button, BackLink, IconBadge } from "@/src/compon
 import { colors } from "@/src/lib/theme";
 import { AppAlert } from "@/src/lib/alert";
 import { apiResendVerification } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 const RESEND_WAIT_SECONDS = 60;
 
@@ -14,6 +15,7 @@ const RESEND_WAIT_SECONDS = 60;
  * verification email often lands in Spam or Junk, so this says so clearly and offers a resend.
  */
 export default function CheckEmailScreen() {
+  useTheme();
   const params = useLocalSearchParams<{ email?: string }>();
   const email = typeof params.email === "string" ? params.email.trim().toLowerCase() : "";
   const [sending, setSending] = useState(false);

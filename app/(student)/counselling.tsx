@@ -14,6 +14,7 @@ import {
   DiscussionRecord,
   DiscussionTopic,
 } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 // Matches the server limits in api/src/discussions/discussions.dto.ts.
 const TITLE_MIN = 4;
@@ -21,6 +22,7 @@ const TITLE_MAX = 180;
 const MESSAGE_MAX = 5000;
 
 export default function Counselling() {
+  useTheme();
   const app = useApp();
 
   const [topics, setTopics] = useState<DiscussionTopic[]>([]);

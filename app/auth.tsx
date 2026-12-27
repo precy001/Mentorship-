@@ -7,6 +7,7 @@ import { Screen, Button, Field, BackLink, Segmented, Card, IconBadge } from "@/s
 import { colors } from "@/src/lib/theme";
 import { toAppUser, useApp } from "@/src/context/AppContext";
 import { apiLogin, apiResendVerification, SLOW_SERVER_HINT_MS } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Mode = "signin" | "signup";
 
@@ -17,6 +18,7 @@ const SIGNUP_STEPS: { icon: React.ComponentProps<typeof Ionicons>["name"]; title
 ];
 
 export default function AuthScreen() {
+  useTheme();
   const params = useLocalSearchParams<{ mode?: string; signedOut?: string }>();
   const [mode, setMode] = useState<Mode>(params.mode === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");

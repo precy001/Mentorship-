@@ -13,6 +13,7 @@ import { resourceArt, scholarshipArt } from "@/src/lib/contentArt";
 import { isForMember } from "@/src/lib/audience";
 import { leaveScreen, type ContentKind } from "@/src/lib/routes";
 import { apiGetPublicGrants, apiGetPublicResources, apiGetPublicScholarships } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Detail = {
   kind: ContentKind;
@@ -36,6 +37,7 @@ const KIND_LABEL: Record<ContentKind, string> = { resource: "Resource", scholars
  * else), it is fetched once.
  */
 export default function ContentDetail() {
+  useTheme();
   const params = useLocalSearchParams<{ kind: string; id: string }>();
   const kind = (["resource", "scholarship", "grant"].includes(String(params.kind)) ? params.kind : "resource") as ContentKind;
   const id = String(params.id || "");

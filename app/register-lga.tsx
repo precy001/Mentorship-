@@ -7,10 +7,12 @@ import { Screen, Button, Card, BackLink, Heading, StepProgress, ErrorState, Load
 import { colors } from "@/src/lib/theme";
 import { pluralize } from "@/src/lib/format";
 import { apiGetServiceLcdas, apiGetServiceLgas } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type LgaOption = { state: string; lga: string; lcdaCount: number };
 
 export default function RegisterLga() {
+  useTheme();
   // A referral link opens this screen with ?ref=CODE; the code is carried to the next step and filled in there.
   const { ref } = useLocalSearchParams<{ ref?: string }>();
   const [lgas, setLgas] = useState<LgaOption[]>([]);
@@ -166,7 +168,7 @@ export default function RegisterLga() {
                   <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "800" }}>{item.lga}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>{item.state} State · {pluralize(item.lcdaCount, "LCDA option")}</Text>
                 </View>
-                <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: active ? colors.primary : "#CBD5E1", backgroundColor: active ? colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
+                <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: active ? colors.primary : colors.radioBorder, backgroundColor: active ? colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
                   {active ? <Ionicons name="checkmark" size={14} color={colors.white} /> : null}
                 </View>
               </Pressable>
@@ -201,7 +203,7 @@ export default function RegisterLga() {
                     accessibilityState={{ checked: confirmed }}
                     style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 4 }}
                   >
-                    <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: confirmed ? colors.primary : colors.white, borderWidth: 1.5, borderColor: confirmed ? colors.primary : "#CBD5E1", alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: confirmed ? colors.primary : colors.surface, borderWidth: 1.5, borderColor: confirmed ? colors.primary : "#CBD5E1", alignItems: "center", justifyContent: "center" }}>
                       {confirmed ? <Ionicons name="checkmark" size={16} color={colors.white} /> : null}
                     </View>
                     <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>I confirm that this is my correct LGA/LCDA area.</Text>

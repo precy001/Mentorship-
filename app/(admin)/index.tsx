@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, LayoutChangeEvent, Pressable, ScrollView, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,10 +10,10 @@ import { InviteCounsellorCard } from "@/src/components/InviteCounsellorCard";
 import { AdminNewsPanel } from "@/src/components/AdminNewsPanel";
 import { AdminReportsPanel } from "@/src/components/AdminReportsPanel";
 import { colors } from "@/src/lib/theme";
-import { useApp } from "@/src/context/AppContext";
+import { toAppUser, useApp } from "@/src/context/AppContext";
 import {
   AdminAppointment, AdminDashboardStats, AdminGrant, AdminResource, AdminScholarship, AdminTopic, AdminUser, AuditLogRecord,
-  Audience, CounsellorRequest, MembershipCategory, PendingRating, ServiceAreaRecord, UnassignedDiscussion,
+  Audience, CounsellorRequest, LgaRef, MembershipCategory, PendingRating, ServiceAreaRecord, UnassignedDiscussion, lgaLabel,
   apiAdminApproveCounsellorRequest, apiAdminCounsellorRequests, apiAdminDeclineCounsellorRequest,
   apiAdminCreateGrant, apiAdminDeleteGrant, apiAdminGrants, apiAdminSetGrantActive, apiAdminUpdateGrant, apiGetMembershipCategories,
   apiAdminAppointments, apiAdminAssignTopics, apiAdminAuditLogs, apiAdminAutoAssignDiscussion, apiAdminCreateResource,
@@ -21,7 +21,7 @@ import {
   apiAdminModerateRating, apiAdminPendingRatings, apiAdminResources, apiAdminScholarships,
   apiAdminServiceAreas, apiAdminSetAccountStatus, apiAdminSetCounsellorAvailability, apiAdminSetResourceActive,
   apiAdminSetRole, apiAdminSetScholarshipActive, apiAdminSetServiceAreaActive, apiAdminCreateServiceArea, apiAdminUpdateServiceArea, apiAdminDeleteServiceArea, apiAdminDeleteLga, apiAdminSetLgaActive, apiAdminRenameLga, apiAdminSetTopicActive, apiAdminTopics,
-  apiAdminUnassignedDiscussions, apiAdminUpdateResource, apiAdminUpdateScholarship, apiAdminUploadContentImage, apiAdminUsers,
+  apiAdminUnassignedDiscussions, apiAdminUpdateResource, apiAdminUpdateScholarship, apiAdminUploadContentImage, apiAdminUsers, apiMe,
 } from "@/src/lib/api";
 import { confirmAction, errorMessage, isSessionExpired, useToast } from "@/src/lib/feedback";
 import { DEFAULT_AUDIENCE, audienceLabel } from "@/src/lib/audience";
@@ -32,20 +32,26 @@ import {
   digitsOnly, endOfDayIso, formatDisplayDate, hasErrors, toDateString, validateChoice, validateDateString,
   validateInteger, validateLength,
 } from "@/src/lib/validation";
+import { useTheme } from "@/src/context/ThemeContext";
+import { AppearanceSetting } from "@/src/components/AppearanceSetting";
 
 type FormErrors = Record<string, string | null>;
 type AdminSection = "overview" | "accounts" | "counselling" | "reports" | "news" | "resources" | "scholarships" | "grants" | "platform";
 type Success = { title: string; message: string; toast?: boolean };
-const emptyResource = { title: "", category: "", minutes: "5", description: "", audience: DEFAULT_AUDIENCE.resource };
+const emptyResource = { title: "", category: "", minutes: "5", description: "", audience: DEFAULT_AUDIENCE.resource, area: "" };
 const NEW_LGA = "__new__";
 const emptyArea = { state: "Lagos", lga: "", newLga: "", lcda: "" };
-const emptyScholarship = { title: "", provider: "", level: "", deadline: "", eligibility: "", description: "", applyUrl: "", audience: DEFAULT_AUDIENCE.scholarship };
-const emptyGrant = { title: "", provider: "", amount: "", deadline: "", eligibility: "", description: "", applyUrl: "", audience: DEFAULT_AUDIENCE.grant };
+const emptyScholarship = { title: "", provider: "", level: "", deadline: "", eligibility: "", description: "", applyUrl: "", audience: DEFAULT_AUDIENCE.scholarship, area: "" };
+const emptyGrant = { title: "", provider: "", amount: "", deadline: "", eligibility: "", description: "", applyUrl: "", audience: DEFAULT_AUDIENCE.grant, area: "" };
+/** LGAs travel through pickers as "state::lga"; "" means every LGA. */
+const areaKey = (item: { state?: string | null; lga?: string | null }) => (item.state && item.lga ? `${item.state}::${item.lga}` : "");
+const areaFromKey = (key: string): LgaRef | null => { const [state, lga] = key.split("::"); return state && lga ? { state, lga } : null; };
 const audienceOf = (item: Partial<Audience>): Audience => ({ audienceCategories: item.audienceCategories ?? [], audienceSubcategories: item.audienceSubcategories ?? [] });
 /** Optional official link: empty is fine, otherwise it must be a full web address. */
 const validateLink = (value: string) => (!value.trim() || /^https?:\/\/\S+\.\S+/i.test(value.trim()) ? null : "Enter a full web address starting with https://, or leave it empty.");
 
 export default function AdminDashboard() {
+  useTheme();
   const app = useApp();
   const scrollRef = useRef<ScrollView>(null);
   const { toast, show: showToast, hide: hideToast } = useToast();
@@ -110,6 +116,7 @@ export default function AdminDashboard() {
 
   const [search, setSearch] = useState("");
   const searchTerm = useRef("");
+  const roleFilterRef = useRef<AdminUser["role"] | "">("");
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
 
   // One request at a time: the ref blocks double taps instantly, the state drives spinners.
@@ -118,9 +125,30 @@ export default function AdminDashboard() {
   const anyBusy = busyKey !== null;
   const isBusy = (key: string) => busyKey === key;
 
-  const adminCardStyle = { borderRadius: 18, borderColor: "#E5EBEF", backgroundColor: "#FFFFFF" };
+  const adminCardStyle = { borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface };
   const isSuperAdmin = app.user?.role === "super_admin";
   const isAdminRole = app.user?.role === "admin" || app.user?.role === "super_admin";
+  // An Admin manages one LGA (assigned by the Super Admin); the Super Admin manages every LGA.
+  const adminArea = isSuperAdmin ? null : app.user?.adminArea ?? null;
+  const waitingForLga = isAdminRole && !isSuperAdmin && !adminArea;
+  const [roleFilter, setRoleFilter] = useState<AdminUser["role"] | "">("");
+  const [lgaPick, setLgaPick] = useState<{ user: AdminUser; role: "ADMIN" | "COUNSELLOR"; value: string } | null>(null);
+  const lgaOptions = useMemo(() => {
+    const seen = new Map<string, { label: string; value: string }>();
+    for (const area of serviceAreas) if (!seen.has(`${area.state}::${area.lga}`)) seen.set(`${area.state}::${area.lga}`, { label: `${area.lga} (${area.state})`, value: `${area.state}::${area.lga}` });
+    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [serviceAreas]);
+  // Reports can also cover a whole state, once there is more than one.
+  const stateOptions = useMemo(() => {
+    const states = [...new Set(serviceAreas.map((area) => area.state))].sort();
+    return states.length > 1 ? states.map((state) => ({ label: `All of ${state} State`, value: `${state}::` })) : [];
+  }, [serviceAreas]);
+  /** Super Admin: "Who sees this" for content. LGA admin: a note that it's for their LGA. */
+  const contentAreaField = (value: string, onChange: (value: string) => void) => isSuperAdmin
+    ? <SelectField label="Who sees this" value={value} options={[{ label: "Members in every LGA", value: "" }, ...lgaOptions]} onChange={onChange} helper="Choose one LGA to show it only to members there." disabled={anyBusy} />
+    : adminArea ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Shown to members in {lgaLabel(adminArea)}.</Text> : null;
+  const contentAreaInput = (key: string) => (isSuperAdmin ? (areaFromKey(key) ?? { state: null, lga: null }) : {});
+  const contentAreaLabel = (item: { state?: string | null; lga?: string | null }) => (isSuperAdmin ? (item.lga ? ` · ${item.lga} LGA only` : " · Every LGA") : "");
   const today = toDateString(new Date());
 
   const visibleItems = <T,>(section: string, items: T[]): T[] => (expandedSections[section] ? items : items.slice(0, 5));
@@ -143,7 +171,7 @@ export default function AdminDashboard() {
     setLoading(true);
     const names = ["Dashboard", "Accounts", "Topics", "Resources", "Scholarships", "Service areas", "Ratings", "Unassigned discussions", "Appointments", "Audit trail", "Grants", "Membership groups", "Mentor requests"];
     const results = await Promise.allSettled([
-      apiAdminDashboard(), apiAdminUsers(searchTerm.current), apiAdminTopics(), apiAdminResources(), apiAdminScholarships(),
+      apiAdminDashboard(), apiAdminUsers(searchTerm.current, roleFilterRef.current || undefined), apiAdminTopics(), apiAdminResources(), apiAdminScholarships(),
       apiAdminServiceAreas(), apiAdminPendingRatings(), apiAdminUnassignedDiscussions(), apiAdminAppointments(), apiAdminAuditLogs(),
       apiAdminGrants(), apiGetMembershipCategories(), apiAdminCounsellorRequests(),
     ]);
@@ -166,14 +194,15 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    if (isAdminRole) void refresh();
-  }, [refresh, isAdminRole]);
+    if (isAdminRole && !waitingForLga) void refresh();
+  }, [refresh, isAdminRole, waitingForLga]);
 
-  const searchUsers = async (term: string) => {
+  const searchUsers = async (term: string, role: AdminUser["role"] | "" = roleFilterRef.current) => {
     searchTerm.current = term.trim();
+    roleFilterRef.current = role;
     setUsersLoading(true);
     try {
-      setUsers(await apiAdminUsers(searchTerm.current));
+      setUsers(await apiAdminUsers(searchTerm.current, role || undefined));
     } catch (error) {
       AppAlert.alert("Search failed", errorMessage(error));
     } finally {
@@ -215,9 +244,16 @@ export default function AdminDashboard() {
   };
 
   /* ---------------------------------------------------------------- accounts */
-  const changeRole = async (user: AdminUser, role: AdminUser["role"]) => {
-    if (!(await confirmAction({ title: "Change account role", message: `Change ${user.email} from ${roleLabel(user.role)} to ${roleLabel(role)}?`, destructive: role === "MEMBER" }))) return;
-    await perform(`role-${user.id}`, "Role update failed", () => apiAdminSetRole(user.id, role), { title: "Role updated", message: `${user.email} is now ${role}.` });
+  const changeRole = async (user: AdminUser, role: AdminUser["role"], area?: LgaRef) => {
+    const where = area ? ` for ${lgaLabel(area, true)}` : "";
+    const message = user.role === role && area
+      ? `Move ${user.email} to ${lgaLabel(area, true)}?`
+      : role === "MEMBER" && user.role === "ADMIN"
+        ? `Revoke ${user.email}’s admin access? Their account becomes a regular account and they lose access to ${user.adminLga ? `${user.adminLga} LGA` : "administration"}.`
+        : `Change ${user.email} from ${roleLabel(user.role)} to ${roleLabel(role)}${where}?`;
+    if (!(await confirmAction({ title: role === "MEMBER" && user.role === "ADMIN" ? "Revoke admin access" : "Change account role", message, destructive: role === "MEMBER" }))) return;
+    const ok = await perform(`role-${user.id}`, "Role update failed", () => apiAdminSetRole(user.id, role, area), { title: "Role updated", message: `${user.email} is now ${roleLabel(role)}${where}.` });
+    if (ok) setLgaPick(null);
   };
 
   const setAccountStatus = async (user: AdminUser, status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED") => {
@@ -268,9 +304,10 @@ export default function AdminDashboard() {
     await perform(`area-${area.id}`, "Service area update failed", () => apiAdminSetServiceAreaActive(area.id, !area.isActive), { title: "", message: `${area.lcda} ${area.isActive ? "disabled" : "enabled"}. Registration reflects this now.`, toast: true });
   };
 
+  /** Super Admin: the switch for a whole LGA. Its LCDAs keep their own settings, so switching back on restores them. */
   const toggleLga = async (state: string, lga: string, enable: boolean) => {
-    if (!enable && !(await confirmAction({ title: "Disable LGA", message: `All LCDAs in ${lga} will be hidden from registration. Existing members are not affected.`, confirmText: "Disable all", destructive: true }))) return;
-    await perform(`lga-${state}-${lga}`, "LGA update failed", () => apiAdminSetLgaActive(state, lga, enable), { title: "", message: `${lga} ${enable ? "enabled" : "disabled"}. Registration reflects this now.`, toast: true });
+    if (!enable && !(await confirmAction({ title: "Switch LGA off", message: `Members won’t be able to sign up anywhere in ${lga}. Its LCDAs keep their settings, its admin keeps access, and existing members are not affected.`, confirmText: "Switch off", destructive: true }))) return;
+    await perform(`lga-${state}-${lga}`, "LGA update failed", () => apiAdminSetLgaActive(state, lga, enable), { title: "", message: `${lga} switched ${enable ? "on" : "off"}. Registration reflects this now.`, toast: true });
   };
 
   const resetAreaForm = () => { setAreaForm(emptyArea); setAreaErrors({}); setEditingArea(null); setRenamingLga(null); };
@@ -302,16 +339,18 @@ export default function AdminDashboard() {
       if (ok) resetAreaForm();
       return;
     }
-    const lga = f.lga === NEW_LGA ? f.newLga.trim() : f.lga;
+    // An LGA admin adds LCDAs to their own LGA only (the server enforces this too).
+    const own = !isSuperAdmin && adminArea ? adminArea : null;
+    const lga = own ? own.lga : f.lga === NEW_LGA ? f.newLga.trim() : f.lga;
     const errors: FormErrors = {
-      state: validateChoice(f.state, "State"),
-      lga: f.lga ? null : "Select an LGA, or choose “Add a new LGA”.",
-      newLga: f.lga === NEW_LGA ? (validateLength(f.newLga, "LGA name", { min: 2, max: 100 }) ?? (taken(f.newLga) ? "An LGA with this name already exists. Select it from the list." : null)) : null,
+      state: own ? null : validateChoice(f.state, "State"),
+      lga: own || f.lga ? null : "Select an LGA, or choose “Add a new LGA”.",
+      newLga: !own && f.lga === NEW_LGA ? (validateLength(f.newLga, "LGA name", { min: 2, max: 100 }) ?? (taken(f.newLga) ? "An LGA with this name already exists. Select it from the list." : null)) : null,
       lcda: validateLength(f.lcda, "LCDA name", { min: 2, max: 120 }),
     };
     setAreaErrors(errors);
     if (hasErrors(errors)) return showToast("Please fix the highlighted fields.", "error");
-    const input = { state: f.state, lga, lcda: f.lcda.trim() };
+    const input = { state: own ? own.state : f.state, lga, lcda: f.lcda.trim() };
     const editing = editingArea;
     const ok = await perform("area-save", editing ? "LCDA not updated" : "LCDA not added", () => (editing ? apiAdminUpdateServiceArea(editing.id, input) : apiAdminCreateServiceArea(input)),
       editing ? { title: "LCDA updated", message: `${input.lcda} (${input.lga}) was saved. Registration reflects this now.` } : { title: "LCDA added", message: `${input.lcda} is now available under ${input.lga} in registration.` });
@@ -340,7 +379,7 @@ export default function AdminDashboard() {
   const editResource = (item: AdminResource) => {
     if (anyBusy) return;
     setEditingResource(item);
-    setResourceForm({ title: item.title, category: item.category, minutes: minutesFromReadTime(item.readTime), description: item.description, audience: audienceOf(item) });
+    setResourceForm({ title: item.title, category: item.category, minutes: minutesFromReadTime(item.readTime), description: item.description, audience: audienceOf(item), area: areaKey(item) });
     setResourceErrors({}); setResourceImage(null); setResourceRemoveImage(false); resourceUpload.current = null;
     scrollRef.current?.scrollTo({ y: Math.max(resourceFormY.current - 12, 0), animated: true });
     showToast("Editing loaded in the form above.");
@@ -358,7 +397,7 @@ export default function AdminDashboard() {
     setResourceErrors(errors);
     if (hasErrors(errors)) return showToast("Please fix the highlighted fields.", "error");
     const editing = editingResource;
-    const input = { title: resourceForm.title.trim(), category: resourceForm.category, readTime: readTimeLabel(resourceForm.minutes), description: resourceForm.description.trim(), ...resourceForm.audience };
+    const input = { title: resourceForm.title.trim(), category: resourceForm.category, readTime: readTimeLabel(resourceForm.minutes), description: resourceForm.description.trim(), ...resourceForm.audience, ...contentAreaInput(resourceForm.area) };
     const ok = await perform("resource-save", editing ? "Resource not updated" : "Resource not saved", async () => {
       let imageUrl: string | null | undefined;
       if (resourceImage) {
@@ -392,7 +431,7 @@ export default function AdminDashboard() {
   const editScholarship = (item: AdminScholarship) => {
     if (anyBusy) return;
     setEditingScholarship(item);
-    setScholarshipForm({ title: item.title, provider: item.provider, level: item.level, deadline: toDateString(new Date(item.deadline)), eligibility: item.eligibility, description: item.description, applyUrl: item.applyUrl ?? "", audience: audienceOf(item) });
+    setScholarshipForm({ title: item.title, provider: item.provider, level: item.level, deadline: toDateString(new Date(item.deadline)), eligibility: item.eligibility, description: item.description, applyUrl: item.applyUrl ?? "", audience: audienceOf(item), area: areaKey(item) });
     setScholarshipErrors({}); setScholarshipImage(null); setScholarshipRemoveImage(false); scholarshipUpload.current = null;
     scrollRef.current?.scrollTo({ y: Math.max(scholarshipFormY.current - 12, 0), animated: true });
     showToast("Editing loaded in the form above.");
@@ -414,7 +453,7 @@ export default function AdminDashboard() {
     };
     setScholarshipErrors(errors);
     if (hasErrors(errors)) return showToast("Please fix the highlighted fields.", "error");
-    const input = { title: f.title.trim(), provider: f.provider.trim(), level: f.level, deadline: unchangedDeadline && editing ? editing.deadline : endOfDayIso(f.deadline), eligibility: f.eligibility.trim(), description: f.description.trim(), applyUrl: f.applyUrl.trim() || null, ...f.audience };
+    const input = { title: f.title.trim(), provider: f.provider.trim(), level: f.level, deadline: unchangedDeadline && editing ? editing.deadline : endOfDayIso(f.deadline), eligibility: f.eligibility.trim(), description: f.description.trim(), applyUrl: f.applyUrl.trim() || null, ...f.audience, ...contentAreaInput(f.area) };
     const ok = await perform("scholarship-save", editing ? "Scholarship not updated" : "Scholarship not saved", async () => {
       let imageUrl: string | null | undefined;
       if (scholarshipImage) {
@@ -447,7 +486,7 @@ export default function AdminDashboard() {
   const editGrant = (item: AdminGrant) => {
     if (anyBusy) return;
     setEditingGrant(item);
-    setGrantForm({ title: item.title, provider: item.provider, amount: item.amount ?? "", deadline: item.deadline ? toDateString(new Date(item.deadline)) : "", eligibility: item.eligibility, description: item.description, applyUrl: item.applyUrl ?? "", audience: audienceOf(item) });
+    setGrantForm({ title: item.title, provider: item.provider, amount: item.amount ?? "", deadline: item.deadline ? toDateString(new Date(item.deadline)) : "", eligibility: item.eligibility, description: item.description, applyUrl: item.applyUrl ?? "", audience: audienceOf(item), area: areaKey(item) });
     setGrantErrors({}); setGrantImage(null); setGrantRemoveImage(false); grantUpload.current = null;
     scrollRef.current?.scrollTo({ y: Math.max(grantFormY.current - 12, 0), animated: true });
     showToast("Editing loaded in the form above.");
@@ -472,7 +511,7 @@ export default function AdminDashboard() {
     const input = {
       title: f.title.trim(), provider: f.provider.trim(), amount: f.amount.trim() || null,
       deadline: !f.deadline ? null : unchangedDeadline && editing?.deadline ? editing.deadline : endOfDayIso(f.deadline),
-      eligibility: f.eligibility.trim(), description: f.description.trim(), applyUrl: f.applyUrl.trim() || null, ...f.audience,
+      eligibility: f.eligibility.trim(), description: f.description.trim(), applyUrl: f.applyUrl.trim() || null, ...f.audience, ...contentAreaInput(f.area),
     };
     const ok = await perform("grant-save", editing ? "Grant not updated" : "Grant not saved", async () => {
       let imageUrl: string | null | undefined;
@@ -511,6 +550,21 @@ export default function AdminDashboard() {
 
   const autoAssign = (item: UnassignedDiscussion) =>
     perform(`assign-${item.id}`, "Assignment failed", () => apiAdminAutoAssignDiscussion(item.id), { title: "Mentor assigned", message: `“${item.title}” was assigned to an available mentor.` });
+
+  const [checkingLga, setCheckingLga] = useState(false);
+  /** Reloads this admin's account so a newly assigned LGA opens the dashboard without signing out. */
+  const checkLgaAgain = async () => {
+    setCheckingLga(true);
+    try {
+      const fresh = toAppUser(await apiMe());
+      if (fresh.adminArea) await app.login(fresh);
+      else AppAlert.alert("No LGA yet", "The Super Admin hasn’t assigned your LGA yet. Try again later.");
+    } catch (error) {
+      AppAlert.alert("Couldn’t check", errorMessage(error));
+    } finally {
+      setCheckingLga(false);
+    }
+  };
 
   const signOut = () =>
     AppAlert.alert("Sign out?", "Return to sign in?", [
@@ -557,7 +611,7 @@ export default function AdminDashboard() {
   const attention = pendingRatings.length + unassignedDiscussions.length + counsellorRequests.length;
   const sections: { key: AdminSection; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
-    { key: "accounts", label: "Accounts" },
+    { key: "accounts", label: isSuperAdmin ? "Accounts" : "Mentors" },
     { key: "counselling", label: "Mentoring", count: attention },
     { key: "reports", label: "Reports" },
     { key: "news", label: "News" },
@@ -567,8 +621,8 @@ export default function AdminDashboard() {
     { key: "platform", label: "Platform" },
   ];
   const statTiles: { label: string; value: number; icon: IconName; tone?: "brand" | "green" | "amber" | "red" | "neutral"; highlight?: boolean }[] = stats ? [
-    { label: "Total accounts", value: stats.users, icon: "people-outline" },
-    { label: "Active members", value: stats.members, icon: "person-outline" },
+    { label: adminArea ? "Accounts in your LGA" : "Total accounts", value: stats.users, icon: "people-outline" },
+    { label: adminArea ? `Members in ${adminArea.lga}` : "Active members", value: stats.members, icon: "person-outline" },
     { label: "Mentors", value: stats.counsellors, icon: "chatbubbles-outline" },
     { label: "Administrators", value: stats.admins, icon: "shield-checkmark-outline" },
     { label: "Active topics", value: stats.topics, icon: "pricetags-outline" },
@@ -581,6 +635,21 @@ export default function AdminDashboard() {
   ] : [];
 
   if (app.sessionLoading || !isAdminRole) return <Screen><LoadingBlock label="Opening administration…" /></Screen>;
+  if (waitingForLga) {
+    return (
+      <Screen>
+        <Card style={{ ...adminCardStyle, alignItems: "center", gap: 12, paddingVertical: 28 }}>
+          <IconBadge icon="map-outline" size={56} />
+          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "800", textAlign: "center" }}>Waiting for your LGA</Text>
+          <Text style={{ color: colors.muted, textAlign: "center", lineHeight: 21 }}>
+            Your administrator account hasn’t been assigned a Local Government Area yet. Ask the Super Admin (Dabyles) to assign one. Your dashboard opens as soon as they do.
+          </Text>
+          <Button title="Check again" icon="refresh" variant="secondary" loading={checkingLga} onPress={() => void checkLgaAgain()} />
+          <Button title="Sign out" icon="log-out-outline" variant="ghost" onPress={signOut} />
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -588,8 +657,8 @@ export default function AdminDashboard() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 22, paddingBottom: 12 }}>
           <IconBadge icon="shield-checkmark-outline" size={44} />
           <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>{isSuperAdmin ? "Super Admin dashboard" : "Admin dashboard"}</Text>
-            <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 13 }}>{app.user?.name || "Administrator"}</Text>
+            <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>{isSuperAdmin ? "Super Admin dashboard" : adminArea ? `${adminArea.lga} LGA admin` : "Admin dashboard"}</Text>
+            <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13 }}>{app.user?.name || "Administrator"} · {isSuperAdmin ? "All LGAs and states" : adminArea ? lgaLabel(adminArea, true) : ""}</Text>
           </View>
           <Button title="Sign out" variant="ghost" size="sm" icon="log-out-outline" onPress={signOut} />
         </View>
@@ -600,7 +669,7 @@ export default function AdminDashboard() {
 
       <Screen scrollRef={scrollRef} safeTop={false} onRefresh={refresh} refreshing={loading && !!stats}>
         {loadErrors.length ? (
-          <Card style={{ ...adminCardStyle, borderColor: "#F3B5B5", backgroundColor: colors.errorBg }}>
+          <Card style={{ ...adminCardStyle, borderColor: colors.errorBorder, backgroundColor: colors.errorBg }}>
             <Text style={{ color: colors.error, fontWeight: "800" }}>Some administration data could not load</Text>
             {loadErrors.map((line) => <Text key={line} style={{ color: colors.error, fontSize: 12, lineHeight: 18 }}>{line}</Text>)}
             <Button title="Retry" variant="secondary" size="sm" loading={loading} onPress={() => void refresh()} />
@@ -610,7 +679,7 @@ export default function AdminDashboard() {
         {section !== "overview" ? <BackLink label="Overview" onPress={() => switchSection("overview")} /> : null}
 
         {section === "overview" ? <>
-          {h("Platform overview", "A live snapshot of accounts, mentoring activity and published content.")}
+          {adminArea ? h(`${adminArea.lga} LGA overview`, "Mentors, mentoring activity and published content in your LGA. Members are counted, never listed.") : h("Platform overview", "A live snapshot of accounts, mentoring activity and published content across every LGA.")}
           {stats ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {statTiles.map((tile) => <StatTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} tone={tile.tone} highlight={tile.highlight} />)}
@@ -634,28 +703,40 @@ export default function AdminDashboard() {
 
         {section === "reports" ? <>
         {/* ------------------------------------------------ reports */}
-        {h("Reports", "Mentors’ feedback on the mentees they attended, members’ ratings of their mentors, and Refer a friend sign-ups.")}
-        <AdminReportsPanel disabled={anyBusy} />
+        {h("Reports", isSuperAdmin ? "Across every LGA and state, or one LGA at a time: mentors’ feedback on mentees, members’ ratings of their mentors, and Refer a friend sign-ups." : `For ${adminArea ? lgaLabel(adminArea) : "your LGA"}: mentors’ feedback on mentees, members’ ratings of their mentors, and Refer a friend sign-ups.`)}
+        <AdminReportsPanel disabled={anyBusy} lgaOptions={isSuperAdmin ? [...stateOptions, ...lgaOptions] : undefined} fixedArea={adminArea} />
         </> : null}
 
         {section === "news" ? <>
         {/* ------------------------------------------------ news & updates */}
-        {h("News & updates", "Posts here appear in everyone’s News & updates: members, mentors and administrators.")}
-        <AdminNewsPanel disabled={anyBusy} onToast={showToast} />
+        {h("News & updates", isSuperAdmin ? "Post to everyone, or to one LGA. Posts appear in News & updates for members, mentors and administrators." : `Posts here appear in News & updates for members and mentors in ${adminArea ? lgaLabel(adminArea) : "your LGA"}.`)}
+        <AdminNewsPanel disabled={anyBusy} onToast={showToast} lgaOptions={isSuperAdmin ? lgaOptions : undefined} fixedArea={adminArea} />
         </> : null}
 
         {section === "accounts" ? <>
         {/* ------------------------------------------------ accounts */}
-        {h("Account management", `Search accounts and manage access · ${users.length} accounts. Super Admin privileges are required to appoint administrators.`)}
+        {isSuperAdmin
+          ? h("Account management", `Search every account · ${users.length} shown. Appoint each Admin to one LGA, move them to another LGA, or revoke their access. Mentors belong to an LGA too.`)
+          : h("Mentors and admins", `The mentors and admins in ${adminArea ? lgaLabel(adminArea) : "your LGA"} · ${users.length} shown. Members’ accounts aren’t listed here.`)}
         <Card style={adminCardStyle}>
-          {title("Find an account", "Search by a member name or email address, then manage their access below.")}
+          {title(isSuperAdmin ? "Find an account" : "Find a mentor", isSuperAdmin ? "Search by name or email, or show one kind of account." : "Search your LGA’s mentors and admins by name or email.")}
+          {isSuperAdmin ? (
+            <Row style={{ gap: 8, flexWrap: "wrap" }}>
+              {([["", "All"], ["ADMIN", "Admins"], ["COUNSELLOR", "Mentors"], ["MEMBER", "Members"]] as const).map(([value, label]) => (
+                <Chip key={label} label={label} accessibilityRole="tab" selected={roleFilter === value} disabled={usersLoading || anyBusy} onPress={() => { setRoleFilter(value); void searchUsers(search, value); }} />
+              ))}
+            </Row>
+          ) : null}
           <Field label="Search by name or email" value={search} onChangeText={setSearch} placeholder="Enter name or email" optional autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
-          <Button title="Search accounts" variant="secondary" loading={usersLoading} disabled={anyBusy} onPress={() => void searchUsers(search)} />
+          <Button title="Search" variant="secondary" loading={usersLoading} disabled={anyBusy} onPress={() => void searchUsers(search)} />
           {searchTerm.current ? <Button title="Clear search" variant="ghost" disabled={usersLoading || anyBusy} onPress={() => { setSearch(""); void searchUsers(""); }} /> : null}
-          <Button title="Refresh platform data" variant="secondary" loading={loading} disabled={anyBusy} onPress={() => void refresh()} />
         </Card>
         {visibleItems("users", users).map((user) => {
-          const canManage = user.id !== app.user?.id && (isSuperAdmin || (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN"));
+          // The Super Admin manages every account but their own; an LGA admin only their own LGA's mentors.
+          const canManage = user.id !== app.user?.id && (isSuperAdmin || user.role === "COUNSELLOR");
+          const userArea = user.role === "ADMIN" ? (user.adminLga ? `${user.adminLga} LGA` : null) : user.role === "COUNSELLOR" ? (user.counsellorProfile?.lga ? `${user.counsellorProfile.lga} LGA` : null) : null;
+          const picking = lgaPick?.user.id === user.id ? lgaPick : null;
+          const startPick = (role: "ADMIN" | "COUNSELLOR") => setLgaPick({ user, role, value: role === "ADMIN" ? areaKey({ state: user.adminState, lga: user.adminLga }) : areaKey(user.counsellorProfile ?? {}) });
           return (
             <Card key={user.id} style={adminCardStyle}>
               <Row style={{ alignItems: "center", gap: 12 }}>
@@ -668,22 +749,43 @@ export default function AdminDashboard() {
               <View style={{ gap: 8 }}>
                 <Row style={{ gap: 6, flexWrap: "wrap" }}>
                   <Pill label={roleLabel(user.role)} tone={user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "green" : "blue"} />
+                  {user.role === "ADMIN" || user.role === "COUNSELLOR" ? <Pill label={userArea ?? "No LGA yet"} tone={userArea ? "blue" : "amber"} /> : null}
                   <Pill label={user.status} tone={user.status === "ACTIVE" ? "green" : "red"} />
                   <Pill label={user.emailVerifiedAt ? "Email verified" : "Unverified"} tone={user.emailVerifiedAt ? "green" : "red"} />
                 </Row>
                 {user.role === "COUNSELLOR" && user.counsellorProfile ? <Text style={{ color: colors.muted, fontSize: 12 }}>Topics: {user.counsellorProfile.topics.map((t) => t.topic.name).join(", ") || "None assigned"}</Text> : null}
+                {!isSuperAdmin && user.role === "ADMIN" ? <Text style={{ color: colors.muted, fontSize: 12 }}>A fellow admin of your LGA.</Text> : null}
               </View>
               <Row style={{ flexWrap: "wrap", gap: 8 }}>
-                {user.role === "MEMBER" ? <Button size="sm" title="Make mentor" loading={isBusy(`role-${user.id}`)} disabled={anyBusy} onPress={() => void changeRole(user, "COUNSELLOR")} /> : null}
-                {user.role === "COUNSELLOR" ? <Button size="sm" title="Remove mentor role" variant="secondary" loading={isBusy(`role-${user.id}`)} disabled={anyBusy} onPress={() => void changeRole(user, "MEMBER")} /> : null}
-                {user.role === "COUNSELLOR" ? <Button size="sm" title={user.counsellorProfile?.topics.length ? "Clear all topics" : "Assign all topics"} variant="secondary" loading={isBusy(`topics-${user.id}`)} disabled={anyBusy} onPress={() => void assignAllTopics(user)} /> : null}
-                {isSuperAdmin && user.role === "MEMBER" && user.id !== app.user?.id ? <Button size="sm" title="Make admin" variant="secondary" loading={isBusy(`role-${user.id}`)} disabled={anyBusy} onPress={() => void changeRole(user, "ADMIN")} /> : null}
-                {isSuperAdmin && user.role === "ADMIN" ? <Button size="sm" title="Revoke admin" variant="danger" loading={isBusy(`role-${user.id}`)} disabled={anyBusy} onPress={() => void changeRole(user, "MEMBER")} /> : null}
+                {isSuperAdmin && user.role === "MEMBER" ? <Button size="sm" title="Make mentor" disabled={anyBusy} onPress={() => startPick("COUNSELLOR")} /> : null}
+                {isSuperAdmin && user.role === "MEMBER" && user.id !== app.user?.id ? <Button size="sm" title="Make admin" variant="secondary" disabled={anyBusy} onPress={() => startPick("ADMIN")} /> : null}
+                {isSuperAdmin && (user.role === "ADMIN" || user.role === "COUNSELLOR") ? <Button size="sm" title={userArea ? "Change LGA" : "Assign LGA"} variant="secondary" disabled={anyBusy} onPress={() => startPick(user.role === "ADMIN" ? "ADMIN" : "COUNSELLOR")} /> : null}
+                {canManage && user.role === "COUNSELLOR" ? <Button size="sm" title="Remove mentor role" variant="secondary" loading={isBusy(`role-${user.id}`) && !picking} disabled={anyBusy} onPress={() => void changeRole(user, "MEMBER")} /> : null}
+                {canManage && user.role === "COUNSELLOR" ? <Button size="sm" title={user.counsellorProfile?.topics.length ? "Clear all topics" : "Assign all topics"} variant="secondary" loading={isBusy(`topics-${user.id}`)} disabled={anyBusy} onPress={() => void assignAllTopics(user)} /> : null}
+                {isSuperAdmin && user.role === "ADMIN" ? <Button size="sm" title="Revoke admin access" variant="danger" loading={isBusy(`role-${user.id}`) && !picking} disabled={anyBusy} onPress={() => void changeRole(user, "MEMBER")} /> : null}
                 {canManage && user.status === "ACTIVE" ? <Button size="sm" title="Suspend" variant="dangerSoft" loading={isBusy(`status-${user.id}`)} disabled={anyBusy} onPress={() => void setAccountStatus(user, "SUSPENDED")} /> : null}
-                {canManage && user.status === "ACTIVE" ? <Button size="sm" title="Deactivate" variant="dangerSoft" loading={isBusy(`status-${user.id}`)} disabled={anyBusy} onPress={() => void setAccountStatus(user, "DEACTIVATED")} /> : null}
+                {canManage && user.status === "ACTIVE" ? <Button size="sm" title={user.role === "ADMIN" ? "Close account" : "Deactivate"} variant="dangerSoft" loading={isBusy(`status-${user.id}`)} disabled={anyBusy} onPress={() => void setAccountStatus(user, "DEACTIVATED")} /> : null}
                 {canManage && user.status !== "ACTIVE" && user.emailVerifiedAt ? <Button size="sm" title="Reactivate" variant="secondary" loading={isBusy(`status-${user.id}`)} disabled={anyBusy} onPress={() => void setAccountStatus(user, "ACTIVE")} /> : null}
               </Row>
-              {user.role === "COUNSELLOR" && user.counsellorProfile ? (
+              {picking ? (
+                <View style={{ gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
+                  <SelectField
+                    label={picking.role === "ADMIN" ? "LGA this admin will manage" : "LGA this mentor will belong to"}
+                    value={picking.value}
+                    options={lgaOptions}
+                    onChange={(value) => setLgaPick({ ...picking, value })}
+                    placeholder="Choose an LGA"
+                    required
+                    helper={picking.role === "ADMIN" ? "An admin sees and manages only this LGA." : "Mentors are matched with members from their own LGA."}
+                    disabled={anyBusy}
+                  />
+                  <Row style={{ gap: 8, flexWrap: "wrap" }}>
+                    <Button size="sm" title={picking.role === "ADMIN" ? (user.role === "ADMIN" ? "Move admin" : "Make admin") : (user.role === "COUNSELLOR" ? "Move mentor" : "Make mentor")} loading={isBusy(`role-${user.id}`)} disabled={anyBusy || !areaFromKey(picking.value)} onPress={() => { const area = areaFromKey(picking.value); if (area) void changeRole(user, picking.role, area); }} />
+                    <Button size="sm" title="Cancel" variant="ghost" disabled={anyBusy} onPress={() => setLgaPick(null)} />
+                  </Row>
+                </View>
+              ) : null}
+              {canManage && user.role === "COUNSELLOR" && user.counsellorProfile ? (
                 <View style={{ gap: 8 }}>
                   <Text style={{ color: colors.ink, fontWeight: "700" }}>Availability · {user.counsellorProfile.availability.replace("_", " ").toLowerCase()}</Text>
                   <Row style={{ flexWrap: "wrap", gap: 7 }}>
@@ -708,11 +810,11 @@ export default function AdminDashboard() {
           );
         })}
         {renderSectionToggle("users", users.length)}
-        {!users.length && !loading ? emptyCard(searchTerm.current ? `No accounts match “${searchTerm.current}”.` : "No accounts were found.") : null}
+        {!users.length && !loading ? emptyCard(searchTerm.current ? `No accounts match “${searchTerm.current}”.` : isSuperAdmin ? "No accounts were found." : "No mentors or admins in your LGA yet. Invite a mentor below.") : null}
 
         {/* ------------------------------------------------ invitations */}
-        {h("Invite a mentor", "Invite someone to become a mentor by email or on WhatsApp. Only administrators can invite mentors.")}
-        <InviteCounsellorCard topics={activeTopics} disabled={anyBusy} onInvited={() => void refresh()} />
+        {h("Invite a mentor", isSuperAdmin ? "Invite someone to become a mentor by email or on WhatsApp, and choose the LGA they will mentor in." : `Invite someone to become a mentor in ${adminArea ? lgaLabel(adminArea) : "your LGA"}, by email or on WhatsApp.`)}
+        <InviteCounsellorCard topics={activeTopics} disabled={anyBusy} onInvited={() => void refresh()} lgaOptions={isSuperAdmin ? lgaOptions : undefined} fixedArea={adminArea} />
 
         </> : null}
 
@@ -740,7 +842,7 @@ export default function AdminDashboard() {
         ))}
 
         {/* ------------------------------------------------ appointments */}
-        {h("Appointment oversight", `Review appointment requests and their current status · ${appointments.length} records. Members and assigned mentors manage changes.`)}
+        {h("Appointment oversight", `${adminArea ? `Appointments of members in ${lgaLabel(adminArea)}. ` : ""}Review appointment requests and their current status · ${appointments.length} records. Members and assigned mentors manage changes.`)}
         {visibleItems("appointments", appointments).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
             <Row style={{ justifyContent: "space-between" }}>
@@ -755,7 +857,7 @@ export default function AdminDashboard() {
         {!appointments.length && !loading ? emptyCard("No appointment records yet.") : null}
 
         {/* ------------------------------------------------ discussions */}
-        {h("Unassigned mentoring discussions", `Automatically assign open discussions to an available mentor with the matching topic and lowest current load · ${unassignedDiscussions.length} awaiting assignment.`)}
+        {h("Unassigned mentoring discussions", `${adminArea ? `Discussions from members in ${lgaLabel(adminArea)}. ` : ""}Assign each to an available mentor${adminArea ? " from your LGA" : " from the member’s LGA"} with the matching topic and the lowest current load · ${unassignedDiscussions.length} awaiting assignment.`)}
         {visibleItems("unassignedDiscussions", unassignedDiscussions).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.title}</Text>
@@ -783,13 +885,13 @@ export default function AdminDashboard() {
         {!pendingRatings.length && !loading ? emptyCard("No ratings are waiting for moderation.") : null}
 
         {/* ------------------------------------------------ topics */}
-        {h("Mentoring topic management", `Create topics and control whether members can select them · ${topics.length} topics.`)}
-        <Card style={adminCardStyle}>
+        {h("Mentoring topic management", isSuperAdmin ? `Create topics and control whether members can select them. Topics are shared by every LGA · ${topics.length} topics.` : `Topics are shared by every LGA, so only the Super Admin adds or switches them off. Assign them to your mentors under Mentors · ${topics.length} topics.`)}
+        {isSuperAdmin ? <Card style={adminCardStyle}>
           {title("Create a mentoring topic", "Topics help members find the right mentoring support.")}
           <Field label="Topic name" value={newTopic} onChangeText={(v) => { setNewTopic(v); if (topicErrors.name) setTopicErrors((e) => ({ ...e, name: null })); }} placeholder="e.g. Career development" required maxLength={120} error={topicErrors.name} editable={!anyBusy} />
           <Field label="Description" value={description} onChangeText={setDescription} placeholder="What this topic covers" multiline optional maxLength={500} error={topicErrors.description} editable={!anyBusy} />
           <Button title={isBusy("topic-create") ? "Saving…" : "Add topic"} loading={isBusy("topic-create")} disabled={anyBusy} onPress={() => void addTopic()} />
-        </Card>
+        </Card> : null}
         {visibleItems("topics", topics).map((topic) => (
           <Card key={topic.id} style={adminCardStyle}>
             <Row style={{ justifyContent: "space-between" }}>
@@ -799,7 +901,7 @@ export default function AdminDashboard() {
               </View>
               <Pill label={topic.isActive ? "Active" : "Inactive"} tone={topic.isActive ? "green" : "red"} />
             </Row>
-            <Button size="sm" title={topic.isActive ? "Deactivate topic" : "Reactivate topic"} variant="secondary" loading={isBusy(`topic-${topic.id}`)} disabled={anyBusy} onPress={() => void toggleTopic(topic)} />
+            {isSuperAdmin ? <Button size="sm" title={topic.isActive ? "Deactivate topic" : "Reactivate topic"} variant="secondary" loading={isBusy(`topic-${topic.id}`)} disabled={anyBusy} onPress={() => void toggleTopic(topic)} /> : null}
           </Card>
         ))}
         {renderSectionToggle("topics", topics.length)}
@@ -817,6 +919,7 @@ export default function AdminDashboard() {
             <SelectField label="Category" value={resourceForm.category} options={categoryOptions} onChange={(v) => { setResourceForm((f) => ({ ...f, category: v })); setResourceErrors((e) => ({ ...e, category: null })); }} placeholder="Select a category" required error={resourceErrors.category} disabled={anyBusy} />
             <Field label="Reading time (minutes)" value={resourceForm.minutes} onChangeText={(v) => setResourceForm((f) => ({ ...f, minutes: digitsOnly(v).slice(0, 3) }))} placeholder="5" keyboardType="number-pad" required helper={`Whole minutes, ${READ_MINUTES_MIN}–${READ_MINUTES_MAX}.`} error={resourceErrors.minutes} editable={!anyBusy} />
             <Field label="Description" value={resourceForm.description} onChangeText={(v) => setResourceForm((f) => ({ ...f, description: v }))} placeholder="Resource summary" multiline required maxLength={2000} error={resourceErrors.description} editable={!anyBusy} />
+            {contentAreaField(resourceForm.area, (area) => setResourceForm((f) => ({ ...f, area })))}
             <AudienceField value={resourceForm.audience} onChange={(audience) => setResourceForm((f) => ({ ...f, audience }))} categories={membershipCategories} suggested={DEFAULT_AUDIENCE.resource} loading={loading} disabled={anyBusy} />
             <ImageUploadField label="Cover image" picked={resourceImage} existingUrl={editingResource?.imageUrl} existingRemoved={resourceRemoveImage} onPick={(image) => { setResourceImage(image); setResourceRemoveImage(false); }} onRemove={() => { if (resourceImage) setResourceImage(null); else setResourceRemoveImage(true); }} disabled={anyBusy} />
             <Button title={isBusy("resource-save") ? (resourceImage ? "Uploading and saving…" : "Saving…") : editingResource ? "Save changes" : "Publish resource"} loading={isBusy("resource-save")} disabled={anyBusy} onPress={() => void submitResource()} />
@@ -825,7 +928,7 @@ export default function AdminDashboard() {
         </View>
         {visibleItems("resources", resources).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
-            {itemHeader(item.title, `${item.category} · ${item.readTime}`, item.isActive, item.imageUrl, "Published", "Unpublished", "book-outline", audienceLabel(audienceOf(item), membershipCategories))}
+            {itemHeader(item.title, `${item.category} · ${item.readTime}${contentAreaLabel(item)}`, item.isActive, item.imageUrl, "Published", "Unpublished", "book-outline", audienceLabel(audienceOf(item), membershipCategories))}
             <Row style={{ flexWrap: "wrap", gap: 8 }}>
               <Button size="sm" title="Edit" variant="secondary" disabled={anyBusy} onPress={() => editResource(item)} />
               <Button size="sm" title={item.isActive ? "Unpublish" : "Publish"} variant="secondary" loading={isBusy(`resource-${item.id}`)} disabled={anyBusy} onPress={() => void toggleResource(item)} />
@@ -851,6 +954,7 @@ export default function AdminDashboard() {
             <Field label="Eligibility" value={scholarshipForm.eligibility} onChangeText={(v) => setScholarshipForm((f) => ({ ...f, eligibility: v }))} placeholder="Eligibility requirements" multiline required maxLength={2000} error={scholarshipErrors.eligibility} editable={!anyBusy} />
             <Field label="Description" value={scholarshipForm.description} onChangeText={(v) => setScholarshipForm((f) => ({ ...f, description: v }))} placeholder="Opportunity details" multiline required maxLength={2000} error={scholarshipErrors.description} editable={!anyBusy} />
             <Field label="Official link" optional value={scholarshipForm.applyUrl} onChangeText={(v) => { setScholarshipForm((f) => ({ ...f, applyUrl: v })); setScholarshipErrors((e) => ({ ...e, applyUrl: null })); }} placeholder="https://…" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={2048} helper="Where members can read more or apply. Shown as an Apply button." error={scholarshipErrors.applyUrl} editable={!anyBusy} />
+            {contentAreaField(scholarshipForm.area, (area) => setScholarshipForm((f) => ({ ...f, area })))}
             <AudienceField value={scholarshipForm.audience} onChange={(audience) => setScholarshipForm((f) => ({ ...f, audience }))} categories={membershipCategories} suggested={DEFAULT_AUDIENCE.scholarship} loading={loading} disabled={anyBusy} />
             <ImageUploadField label="Scholarship image" picked={scholarshipImage} existingUrl={editingScholarship?.imageUrl} existingRemoved={scholarshipRemoveImage} onPick={(image) => { setScholarshipImage(image); setScholarshipRemoveImage(false); }} onRemove={() => { if (scholarshipImage) setScholarshipImage(null); else setScholarshipRemoveImage(true); }} disabled={anyBusy} />
             <Button title={isBusy("scholarship-save") ? (scholarshipImage ? "Uploading and saving…" : "Saving…") : editingScholarship ? "Save changes" : "Publish scholarship"} loading={isBusy("scholarship-save")} disabled={anyBusy} onPress={() => void submitScholarship()} />
@@ -859,7 +963,7 @@ export default function AdminDashboard() {
         </View>
         {visibleItems("scholarships", scholarships).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
-            {itemHeader(item.title, `${item.provider} · ${item.level} · Deadline ${formatDisplayDate(item.deadline)}`, item.isActive, item.imageUrl, "Published", "Unpublished", "school-outline", audienceLabel(audienceOf(item), membershipCategories))}
+            {itemHeader(item.title, `${item.provider} · ${item.level} · Deadline ${formatDisplayDate(item.deadline)}${contentAreaLabel(item)}`, item.isActive, item.imageUrl, "Published", "Unpublished", "school-outline", audienceLabel(audienceOf(item), membershipCategories))}
             <Row style={{ flexWrap: "wrap", gap: 8 }}>
               <Button size="sm" title="Edit" variant="secondary" disabled={anyBusy} onPress={() => editScholarship(item)} />
               <Button size="sm" title={item.isActive ? "Unpublish" : "Publish"} variant="secondary" loading={isBusy(`scholarship-${item.id}`)} disabled={anyBusy} onPress={() => void toggleScholarship(item)} />
@@ -886,6 +990,7 @@ export default function AdminDashboard() {
             <Field label="Who can apply" value={grantForm.eligibility} onChangeText={(v) => setGrantForm((f) => ({ ...f, eligibility: v }))} placeholder="Eligibility requirements" multiline required maxLength={2000} error={grantErrors.eligibility} editable={!anyBusy} />
             <Field label="Description" value={grantForm.description} onChangeText={(v) => setGrantForm((f) => ({ ...f, description: v }))} placeholder="What the grant pays for and how to apply" multiline required maxLength={2000} error={grantErrors.description} editable={!anyBusy} />
             <Field label="Official link" optional value={grantForm.applyUrl} onChangeText={(v) => { setGrantForm((f) => ({ ...f, applyUrl: v })); setGrantErrors((e) => ({ ...e, applyUrl: null })); }} placeholder="https://…" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={2048} helper="Where members can read more or apply. Shown as an Apply button." error={grantErrors.applyUrl} editable={!anyBusy} />
+            {contentAreaField(grantForm.area, (area) => setGrantForm((f) => ({ ...f, area })))}
             <AudienceField value={grantForm.audience} onChange={(audience) => setGrantForm((f) => ({ ...f, audience }))} categories={membershipCategories} suggested={DEFAULT_AUDIENCE.grant} loading={loading} disabled={anyBusy} />
             <ImageUploadField label="Grant image" picked={grantImage} existingUrl={editingGrant?.imageUrl} existingRemoved={grantRemoveImage} onPick={(image) => { setGrantImage(image); setGrantRemoveImage(false); }} onRemove={() => { if (grantImage) setGrantImage(null); else setGrantRemoveImage(true); }} disabled={anyBusy} />
             <Button title={isBusy("grant-save") ? (grantImage ? "Uploading and saving…" : "Saving…") : editingGrant ? "Save changes" : "Publish grant"} loading={isBusy("grant-save")} disabled={anyBusy} onPress={() => void submitGrant()} />
@@ -894,7 +999,7 @@ export default function AdminDashboard() {
         </View>
         {visibleItems("grants", grants).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
-            {itemHeader(item.title, `${item.provider}${item.amount ? ` · ${item.amount}` : ""} · ${item.deadline ? `Deadline ${formatDisplayDate(item.deadline)}` : "Open all year"}`, item.isActive, item.imageUrl, "Published", "Unpublished", "cash-outline", audienceLabel(audienceOf(item), membershipCategories))}
+            {itemHeader(item.title, `${item.provider}${item.amount ? ` · ${item.amount}` : ""} · ${item.deadline ? `Deadline ${formatDisplayDate(item.deadline)}` : "Open all year"}${contentAreaLabel(item)}`, item.isActive, item.imageUrl, "Published", "Unpublished", "cash-outline", audienceLabel(audienceOf(item), membershipCategories))}
             <Row style={{ flexWrap: "wrap", gap: 8 }}>
               <Button size="sm" title="Edit" variant="secondary" disabled={anyBusy} onPress={() => editGrant(item)} />
               <Button size="sm" title={item.isActive ? "Unpublish" : "Publish"} variant="secondary" loading={isBusy(`grant-${item.id}`)} disabled={anyBusy} onPress={() => void toggleGrant(item)} />
@@ -909,18 +1014,22 @@ export default function AdminDashboard() {
 
         {section === "platform" ? <>
         {/* ------------------------------------------------ service areas */}
-        {h("LGA / LCDA access management", `Sign-up is open only in enabled areas (the LGAs that have partnered with Dabyles). Changes appear in registration immediately · ${new Set(serviceAreas.map((a) => `${a.state}::${a.lga}`)).size} LGAs, ${serviceAreas.length} LCDAs, ${serviceAreas.filter((a) => a.isActive).length} enabled.`)}
+        {isSuperAdmin
+          ? h("LGA / LCDA access management", `Sign-up is open only where both the LGA and the LCDA are switched on (the LGAs that have partnered with Dabyles). Changes appear in registration immediately · ${new Set(serviceAreas.map((a) => `${a.state}::${a.lga}`)).size} LGAs, ${serviceAreas.length} LCDAs, ${serviceAreas.filter((a) => a.isActive).length} enabled.`)
+          : h("LCDA management", `The LCDAs in ${adminArea ? lgaLabel(adminArea) : "your LGA"}: add, rename, enable, disable or remove them. Changes appear in registration immediately · ${serviceAreas.length} LCDAs, ${serviceAreas.filter((a) => a.isActive).length} enabled.`)}
         {!isSuperAdmin ? (
           <Card style={{ ...adminCardStyle, flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: colors.brandSurface }}>
             <IconBadge icon="lock-closed-outline" size={32} />
-            <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>Only the Super Admin (Dabyles) can add, enable, disable, rename or delete LGAs and LCDAs. You can view them here.</Text>
+            <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>Only the Super Admin (Dabyles) adds an LGA, switches a whole LGA on or off, or removes one.{serviceAreas.length && serviceAreas.every((a) => a.lgaActive === false) ? " Your LGA is switched off at the moment, so members can’t sign up there yet." : ""}</Text>
           </Card>
         ) : null}
-        {isSuperAdmin ? <View onLayout={(event: LayoutChangeEvent) => { areaFormY.current = event.nativeEvent.layout.y; }}>
+        <View onLayout={(event: LayoutChangeEvent) => { areaFormY.current = event.nativeEvent.layout.y; }}>
           <Card style={adminCardStyle}>
-            {title(renamingLga ? "Rename LGA" : editingArea ? "Edit LCDA" : "Add an LCDA", renamingLga ? `Renaming ${renamingLga.lga}. Every LCDA in it moves to the new name.` : editingArea ? `Editing ${editingArea.lcda}.` : "Add an LCDA to an existing LGA, or create a new LGA. Fields marked * are required.")}
+            {title(renamingLga ? "Rename LGA" : editingArea ? "Edit LCDA" : "Add an LCDA", renamingLga ? `Renaming ${renamingLga.lga}. Every LCDA, admin, mentor and member in it moves to the new name.` : editingArea ? `Editing ${editingArea.lcda}.` : isSuperAdmin ? "Add an LCDA to an existing LGA, or create a new LGA. Fields marked * are required." : `Add an LCDA to ${adminArea ? lgaLabel(adminArea) : "your LGA"}.`)}
             {renamingLga ? (
               <Field label="New LGA name" value={areaForm.newLga} onChangeText={(v) => { setAreaForm((f) => ({ ...f, newLga: v })); setAreaErrors((e) => ({ ...e, newLga: null })); }} placeholder="LGA name" required maxLength={100} error={areaErrors.newLga} editable={!anyBusy} />
+            ) : !isSuperAdmin ? (
+              <Field label="LCDA name" value={areaForm.lcda} onChangeText={(v) => { setAreaForm((f) => ({ ...f, lcda: v })); setAreaErrors((e) => ({ ...e, lcda: null })); }} placeholder="e.g. Ijede LCDA" required maxLength={120} error={areaErrors.lcda} editable={!anyBusy} />
             ) : (
               <>
                 <SelectField label="State" value={areaForm.state} options={toOptions(Array.from(new Set(["Lagos", ...serviceAreas.map((a) => a.state)])))} onChange={(v) => setAreaForm((f) => ({ ...f, state: v, lga: "" }))} required error={areaErrors.state} disabled={anyBusy} />
@@ -932,7 +1041,7 @@ export default function AdminDashboard() {
             <Button title={isBusy("area-save") ? "Saving…" : renamingLga ? "Rename LGA" : editingArea ? "Save changes" : "Add LCDA"} loading={isBusy("area-save")} disabled={anyBusy} onPress={() => void submitArea()} />
             {renamingLga || editingArea ? <Button title="Cancel" variant="ghost" disabled={anyBusy} onPress={resetAreaForm} /> : null}
           </Card>
-        </View> : null}
+        </View>
         {serviceAreas.length > 8 ? <Field label="Find an LGA or LCDA" value={areaSearch} onChangeText={setAreaSearch} placeholder="Search" optional autoCapitalize="none" autoCorrect={false} /> : null}
         {(() => {
           const term = areaSearch.trim().toLowerCase();
@@ -948,32 +1057,33 @@ export default function AdminDashboard() {
             {visibleItems("serviceAreas", list).map((group) => {
               const key = `${group.state}::${group.lga}`;
               const enabled = group.items.filter((i) => i.isActive).length;
-              const open = !!openLgas[key] || !!term;
+              // The Super Admin's switch for the whole LGA (older servers don't send it: fall back to the LCDAs).
+              const lgaOn = group.items[0]?.lgaActive ?? enabled > 0;
+              const open = !!openLgas[key] || !!term || !isSuperAdmin;
               return (
                 <Card key={key} style={adminCardStyle}>
                   <Row style={{ justifyContent: "space-between" }}>
                     <View style={{ flex: 1, gap: 3 }}>
                       <Text style={{ color: colors.ink, fontWeight: "800" }}>{group.lga}</Text>
-                      <Text style={{ color: colors.muted, fontSize: 12 }}>{group.state} · {enabled} of {group.items.length} LCDAs enabled</Text>
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>{group.state} · {lgaOn ? "LGA switched on" : "LGA switched off"} · {enabled} of {group.items.length} LCDAs enabled</Text>
                     </View>
-                    <Pill label={enabled === 0 ? "Disabled" : enabled === group.items.length ? "Available" : "Partly available"} tone={enabled === 0 ? "red" : enabled === group.items.length ? "green" : "amber"} />
+                    <Pill label={!lgaOn || enabled === 0 ? "Closed" : enabled === group.items.length ? "Open" : "Partly open"} tone={!lgaOn || enabled === 0 ? "red" : enabled === group.items.length ? "green" : "amber"} />
                   </Row>
                   <Row style={{ flexWrap: "wrap", gap: 8 }}>
-                    <Button size="sm" title={open ? "Hide LCDAs" : "Show LCDAs"} variant="secondary" disabled={anyBusy} onPress={() => setOpenLgas((c) => ({ ...c, [key]: !c[key] }))} />
+                    {isSuperAdmin ? <Button size="sm" title={open ? "Hide LCDAs" : "Show LCDAs"} variant="secondary" disabled={anyBusy} onPress={() => setOpenLgas((c) => ({ ...c, [key]: !c[key] }))} /> : null}
                     {isSuperAdmin ? <>
-                    {enabled < group.items.length ? <Button size="sm" title="Enable all" variant="secondary" loading={isBusy(`lga-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void toggleLga(group.state, group.lga, true)} /> : null}
-                    {enabled > 0 ? <Button size="sm" title="Disable all" variant="secondary" loading={isBusy(`lga-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void toggleLga(group.state, group.lga, false)} /> : null}
+                    <Button size="sm" title={lgaOn ? "Switch LGA off" : "Switch LGA on"} variant={lgaOn ? "secondary" : "primary"} loading={isBusy(`lga-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void toggleLga(group.state, group.lga, !lgaOn)} />
                     <Button size="sm" title="Rename LGA" variant="secondary" disabled={anyBusy} onPress={() => startRenameLga(group.state, group.lga)} />
                     {enabled === 0 ? <Button size="sm" title="Delete LGA" variant="danger" loading={isBusy(`lga-del-${group.state}-${group.lga}`)} disabled={anyBusy} onPress={() => void deleteLga(group.state, group.lga, group.items.length)} /> : null}
                     </> : null}
                   </Row>
                   {open ? group.items.filter((i) => !term || group.lga.toLowerCase().includes(term) || i.lcda.toLowerCase().includes(term)).map((area) => (
-                    <View key={area.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#EEF2F6" }}>
+                    <View key={area.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider }}>
                       <Row style={{ justifyContent: "space-between" }}>
                         <Text style={{ color: colors.ink, fontWeight: "700", flex: 1 }}>{area.lcda}</Text>
                         <Pill label={area.isActive ? "Available" : "Disabled"} tone={area.isActive ? "green" : "red"} />
                       </Row>
-                      {isSuperAdmin ? <Row style={{ flexWrap: "wrap", gap: 8 }}>
+                      {isSuperAdmin || adminArea ? <Row style={{ flexWrap: "wrap", gap: 8 }}>
                         <Button size="sm" title="Edit" variant="secondary" disabled={anyBusy} onPress={() => editArea(area)} />
                         <Button size="sm" title={area.isActive ? "Disable" : "Enable"} variant="secondary" loading={isBusy(`area-${area.id}`)} disabled={anyBusy} onPress={() => void toggleServiceArea(area)} />
                         {!area.isActive ? <Button size="sm" title="Delete" variant="danger" loading={isBusy(`area-del-${area.id}`)} disabled={anyBusy} onPress={() => void deleteArea(area)} /> : null}
@@ -987,7 +1097,11 @@ export default function AdminDashboard() {
             {term && !list.length ? emptyCard(`Nothing matches “${areaSearch.trim()}”.`) : null}
           </>;
         })()}
-        {!serviceAreas.length && !loading ? emptyCard(isSuperAdmin ? "No service areas are configured. Add the first LCDA above." : "No service areas are configured yet.") : null}
+        {!serviceAreas.length && !loading ? emptyCard(isSuperAdmin ? "No service areas are configured. Add the first LCDA above." : "Your LGA has no LCDAs yet. Add the first one above.") : null}
+
+        {/* ------------------------------------------------ appearance */}
+        {h("Appearance", "Light or dark mode for this phone.")}
+        <AppearanceSetting style={adminCardStyle} />
 
         {/* ------------------------------------------------ policies */}
         {h("Policy & Guidelines", "The Terms & Conditions and User Policy Pack, opened from profiles, the mentor workspace and sign-up. New members accept it when they register.")}
@@ -996,7 +1110,7 @@ export default function AdminDashboard() {
         </Card>
 
         {/* ------------------------------------------------ audit */}
-        {h("Administrative audit trail", `Recent account, topic, content, appointment and moderation actions · ${auditLogs.length} entries.`)}
+        {h("Administrative audit trail", `${adminArea ? `Actions by the admins of ${lgaLabel(adminArea)}. ` : ""}Recent account, topic, content, appointment and moderation actions · ${auditLogs.length} entries.`)}
         {visibleItems("auditLogs", auditLogs).map((log) => (
           <Card key={log.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{mentorWording(log.action.replaceAll("_", " "))}</Text>

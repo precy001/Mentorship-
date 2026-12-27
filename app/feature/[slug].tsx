@@ -15,6 +15,7 @@ import { appointmentTone, formatDateTime, formatShortDate, formatTimeRange, huma
 import { useApp } from "@/src/context/AppContext";
 import { colors } from "@/src/lib/theme";
 import { apiCreateActivity, apiListActivities, apiNotificationPage, apiRescheduleAppointment, ActivityRecord, UserNotification, apiDiscussionTopics, apiListAppointments, apiCreateAppointment, apiUpdateAppointmentStatus, DiscussionTopic, AppointmentRecord, apiMyRatings, apiCreateRating, MyRating } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 const MOODS: { value: string; icon: IconName }[] = [
   { value: "Great", icon: "happy" },
@@ -35,6 +36,7 @@ const QUESTIONS: { question: string; options: string[] }[] = [
 const KNOWN = ["ai", "booking", "assessment", "wellness", "goals", "notifications", "history", "discussion", "saved", "resources", "career", "business", "universities", "help"];
 
 export default function FeatureScreen() {
+  useTheme();
   const { slug: raw } = useLocalSearchParams<{ slug: string }>(); const slug = String(raw || "resources");
   const app = useApp();
   const [note, setNote] = useState("");

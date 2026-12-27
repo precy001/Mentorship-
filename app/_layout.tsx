@@ -5,17 +5,26 @@ import { colors } from "@/src/lib/theme";
 import { isAdminRole } from "@/src/lib/routes";
 import { WelcomeGate } from "@/src/components/WelcomeGate";
 import { AlertHost } from "@/src/components/AlertHost";
+import { ThemeProvider, useTheme } from "@/src/context/ThemeContext";
 
 export default function RootLayout() {
   return (
-    <AppProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
-      <WelcomeGate />
-      {/* Mentorship+ dialogs, drawn above every screen (replaces the system alert boxes). */}
-      <AlertHost />
-    </AppProvider>
+    <ThemeProvider>
+      <AppProvider>
+        <ThemedStatusBar />
+        <RootNavigator />
+        <WelcomeGate />
+        {/* Mentorship+ dialogs, drawn above every screen (replaces the system alert boxes). */}
+        <AlertHost />
+      </AppProvider>
+    </ThemeProvider>
   );
+}
+
+/** Dark status bar text on the light theme, light text on the dark theme. */
+function ThemedStatusBar() {
+  const { scheme } = useTheme();
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
 }
 
 /**
@@ -29,6 +38,7 @@ export default function RootLayout() {
  * available. That is `auth` after signing out, and the role's home after signing in.
  */
 function RootNavigator() {
+  useTheme();
   const { user } = useApp();
   const signedIn = !!user;
   const isAdmin = isAdminRole(user?.role);

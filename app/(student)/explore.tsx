@@ -9,12 +9,14 @@ import { useApp } from "@/src/context/AppContext";
 import { isForMember } from "@/src/lib/audience";
 import { openContent, backToHome } from "@/src/lib/routes";
 import { ApiError, apiGetPublicGrants, apiGetPublicResources, apiGetPublicScholarships, PublicGrant, PublicResource, PublicScholarship } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Tab = "resources" | "scholarships" | "grants";
 const TABS: Tab[] = ["resources", "scholarships", "grants"];
 const asTab = (value: unknown): Tab | null => (TABS.includes(value as Tab) ? (value as Tab) : null);
 
 export default function Explore() {
+  useTheme();
   const app = useApp();
   const params = useLocalSearchParams<{ tab?: string }>();
   const [query, setQuery] = useState("");

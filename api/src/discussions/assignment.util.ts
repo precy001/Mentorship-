@@ -1,5 +1,14 @@
 import { CounsellorAvailability, DiscussionStatus, Prisma, UserStatus } from '@prisma/client';
 import { createNotification } from '../notifications/notifications.service';
+import { memberInArea, type Area } from '../common/admin-scope';
+
+/**
+ * Mentors belong to an LGA and are matched with members from the same LGA. A member with no LGA on file
+ * (accounts from before LGAs were recorded) can be matched with any mentor.
+ */
+export function mentorsForMember(area: Area | null): Prisma.CounsellorProfileWhereInput {
+  return area ? { state: area.state, lga: area.lga } : {};
+}
 
 /** A counsellor may hold at most this many active discussions at once. */
 export const MAX_ACTIVE_DISCUSSIONS = 5;
@@ -33,9 +42,11 @@ export async function syncCounsellorWorkload(tx: Prisma.TransactionClient, couns
 export async function assignWaitingDiscussions(tx: Prisma.TransactionClient, counsellorId: string): Promise<number> {
   const counsellor = await tx.counsellorProfile.findUnique({
     where: { id: counsellorId },
-    select: { id: true, userId: true, availability: true, user: { select: { status: true } }, topics: { select: { topicId: true } } },
+    select: { id: true, userId: true, availability: true, state: true, lga: true, user: { select: { status: true } }, topics: { select: { topicId: true } } },
   });
   if (!counsellor || counsellor.user.status !== UserStatus.ACTIVE || counsellor.availability !== CounsellorAvailability.AVAILABLE || !counsellor.topics.length) return 0;
+  // A mentor without an LGA isn't matched automatically; the Super Admin assigns them an LGA first.
+  if (!counsellor.state || !counsellor.lga) return 0;
 
   const capacity = MAX_ACTIVE_DISCUSSIONS - (await countActiveDiscussions(tx, counsellorId));
   if (capacity <= 0) return 0;
@@ -45,6 +56,8 @@ export async function assignWaitingDiscussions(tx: Prisma.TransactionClient, cou
       status: { in: [DiscussionStatus.OPEN, DiscussionStatus.REASSIGNMENT_REQUIRED] },
       topicId: { in: counsellor.topics.map((item) => item.topicId) },
       assignments: { none: { releasedAt: null } },
+      // Members from this mentor's LGA (or with no LGA on file).
+      creator: { OR: [memberInArea({ state: counsellor.state, lga: counsellor.lga }), { profile: { is: null } }] },
     },
     orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
     take: capacity,

@@ -12,6 +12,9 @@ export class NewsPostDto {
   @Trim() @IsOptional() @ValidateIf((_o, value) => value !== null && value !== '') @IsUrl({ protocols: ['https', 'http'], require_protocol: true }, { message: LINK_MESSAGE }) @MaxLength(2048) linkUrl?: string | null;
   @IsOptional() @IsBoolean() pinned?: boolean;
   @IsOptional() @IsBoolean() isPublished?: boolean;
+  /** Super Admin only: one LGA (with its state), or null/empty for every LGA. Omitted on update = unchanged. */
+  @IsOptional() @IsString() @MaxLength(100) state?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) lga?: string | null;
 }
 
 /** Quick switches from the admin list. */

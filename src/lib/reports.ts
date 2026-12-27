@@ -12,7 +12,7 @@ export function reportSummaryText(report: AdminReport): string {
   const fb = report.menteeFeedback;
   const ratings = report.memberRatings;
   const lines = [
-    `Mentorship+ report: ${periodLabel(report.period.days)}`,
+    `Mentorship+ report: ${periodLabel(report.period.days)}${report.area ? (report.area.lga ? ` · ${report.area.lga} LGA, ${report.area.state}` : ` · ${report.area.state} State`) : " · every LGA"}`,
     "",
     `Sessions completed: ${report.sessions.completed} (${report.sessions.appointments} appointments, ${report.sessions.discussions} discussions)`,
     `Mentor feedback on mentees: ${fb.total} given, ${fb.awaiting} still waiting`,

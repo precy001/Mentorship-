@@ -181,7 +181,7 @@ export function MenteeFeedbackPanel({ reloadSignal }: { reloadSignal: number }) 
                   onPress={() => setDraft((d) => ({ ...d, followUp: !d.followUp }))}
                   style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 }}
                 >
-                  <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: draft.followUp ? colors.primary : colors.white, borderWidth: 1.5, borderColor: draft.followUp ? colors.primary : "#CBD5E1", alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: draft.followUp ? colors.primary : colors.surface, borderWidth: 1.5, borderColor: draft.followUp ? colors.primary : colors.radioBorder, alignItems: "center", justifyContent: "center" }}>
                     {draft.followUp ? <Ionicons name="checkmark" size={16} color={colors.white} /> : null}
                   </View>
                   <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>Flag for follow-up: an administrator should check in with this mentee.</Text>

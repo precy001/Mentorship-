@@ -3,6 +3,9 @@ import { ROLES_KEY } from '../src/auth/decorators/roles.decorator';
 import { ReportsController } from '../src/reports/reports.controller';
 import { ReportsService } from '../src/reports/reports.service';
 
+const SUPER = { id: 'admin-1', email: 'super@example.com', role: 'SUPER_ADMIN', status: 'ACTIVE' } as never;
+
+
 function build() {
   const calls: Record<string, any[]> = {};
   const log = (name: string, value: any) => async (args: any) => { (calls[name] ??= []).push(args); return typeof value === 'function' ? value(args) : value; };
@@ -53,7 +56,7 @@ describe('reports for administrators', () => {
 
   it('collects mentor feedback, member ratings and referrals for the period', async () => {
     const { service } = build();
-    const report = await service.summary(30);
+    const report = await service.summary(SUPER, 30);
     expect(report.period.days).toBe(30);
     expect(report.sessions).toEqual({ completed: 7, appointments: 5, discussions: 2 });
     expect(report.menteeFeedback).toMatchObject({ total: 4, followUp: 1, averageEngagement: 3.8, awaiting: 1, byProgress: { GOOD_PROGRESS: 3, SOME_PROGRESS: 0, NEEDS_SUPPORT: 1 } });
@@ -68,7 +71,7 @@ describe('reports for administrators', () => {
 
   it('falls back to 30 days for an unknown period and can list only follow-ups', async () => {
     const { service, calls } = build();
-    const report = await service.summary(12, true);
+    const report = await service.summary(SUPER, 12, true);
     expect(report.period.days).toBe(30);
     expect(calls.feedbackFindMany[0].where.followUp).toBe(true);
   });

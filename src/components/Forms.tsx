@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radii } from "@/src/lib/theme";
+import { colors, radii, themed } from "@/src/lib/theme";
 import { pickImage, type PickedImage } from "@/src/lib/imagePicker";
 import { formatDisplayDate, parseDateString, toDateString } from "@/src/lib/validation";
 import type { ToastState } from "@/src/lib/feedback";
@@ -362,7 +362,7 @@ export function DatePickerField({
                         style={styles.dayCell}
                       >
                         <View style={[styles.dayBubble, selected && { backgroundColor: colors.primary }, !selected && date === today && { borderWidth: 1, borderColor: colors.primary }]}>
-                          <Text style={{ color: selected ? colors.white : disabledDay ? "#C3CCD8" : colors.ink, fontWeight: selected ? "800" : "600" }}>{day}</Text>
+                          <Text style={{ color: selected ? colors.white : disabledDay ? colors.disabledText : colors.ink, fontWeight: selected ? "800" : "600" }}>{day}</Text>
                         </View>
                       </Pressable>
                     );
@@ -557,7 +557,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () =
         borderRadius: 16,
         backgroundColor: success ? colors.successBg : colors.errorBg,
         borderWidth: 1,
-        borderColor: success ? "#A7E3BA" : "#F3B5B5",
+        borderColor: success ? colors.successBorder : colors.errorBorder,
         shadowColor: "#0F172A",
         shadowOpacity: 0.14,
         shadowRadius: 14,
@@ -574,17 +574,17 @@ export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () =
 
 /* ------------------------------------------------------------------ styles */
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { gap: 8, marginBottom: 8 },
   label: { fontSize: 13, fontWeight: "700", color: colors.ink },
   required: { color: colors.error, fontWeight: "800" },
   optional: { color: colors.muted, fontWeight: "500" },
   error: { color: colors.error, fontSize: 12, lineHeight: 17, fontWeight: "600" },
   helper: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  control: { minHeight: 54, borderRadius: 16, borderWidth: 1, borderColor: "#E3E9F1", backgroundColor: "#FCFDFE", paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  controlError: { borderColor: colors.error, backgroundColor: "#FFF8F8" },
+  control: { minHeight: 54, borderRadius: 16, borderWidth: 1, borderColor: colors.controlBorder, backgroundColor: colors.inputBg, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  controlError: { borderColor: colors.error, backgroundColor: colors.errorInputBg },
   controlText: { flex: 1, fontSize: 15, color: colors.ink },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)", justifyContent: "flex-end" },
+  backdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: "flex-end" },
   sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingBottom: 28, gap: 12 },
   sheetTitle: { fontSize: 18, fontWeight: "800", color: colors.ink },
   option: { minHeight: 50, paddingHorizontal: 14, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
@@ -592,7 +592,7 @@ const styles = StyleSheet.create({
   sheetActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 4 },
   sheetButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 12, backgroundColor: colors.surfaceSecondary },
   sheetButtonText: { color: colors.ink, fontWeight: "700" },
-  calendar: { backgroundColor: colors.surface, borderRadius: 24, padding: 20, gap: 10, borderWidth: 1, borderColor: "#E5E7EB" },
+  calendar: { backgroundColor: colors.surface, borderRadius: 24, padding: 20, gap: 10, borderWidth: 1, borderColor: colors.panelBorder },
   monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginVertical: 4 },
   monthLabel: { fontSize: 16, fontWeight: "800", color: colors.ink },
   navButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
   dayBubble: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   yearGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 8 },
   yearCell: { width: "22%", minHeight: 44, justifyContent: "center", paddingVertical: 10, borderRadius: 12, alignItems: "center", backgroundColor: colors.surfaceSecondary },
-  dropzone: { minHeight: 112, borderRadius: 18, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#C9D1FF", backgroundColor: "#F6F7FF", alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
-  imageButton: { flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: "#DCE1FF", backgroundColor: "#F6F7FF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  dropzone: { minHeight: 112, borderRadius: 18, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.brandDash, backgroundColor: colors.brandTint, alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
+  imageButton: { flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.brandBorder, backgroundColor: colors.brandTint, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   imageButtonText: { color: colors.primaryDark, fontWeight: "800", fontSize: 13 },
-});
+}));

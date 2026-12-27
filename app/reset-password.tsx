@@ -8,8 +8,10 @@ import { colors } from "@/src/lib/theme";
 import { apiResetPassword } from "@/src/lib/api";
 import { useApp } from "@/src/context/AppContext";
 import { homeHrefFor } from "@/src/lib/routes";
+import { useTheme } from "@/src/context/ThemeContext";
 
 export default function ResetPassword() {
+  useTheme();
   const params = useLocalSearchParams<{ token?: string }>();
   const token = typeof params.token === "string" ? params.token.trim() : "";
   const [password, setPassword] = useState("");

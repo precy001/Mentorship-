@@ -27,6 +27,8 @@ type User = {
   subcategoryName?: string;
   subcategorySlug?: string;
   avatarUrl?: string | null;
+  /** The LGA an Admin manages; null for an Admin the Super Admin hasn't assigned yet, and for everyone else. */
+  adminArea?: { state: string; lga: string } | null;
 };
 type Booking = { id: string; counsellor: string; date: string; time: string; startsAt: string; topic: string; status: string };
 type Notice = { id: string; title: string; body: string; read: boolean; type: string };
@@ -118,6 +120,7 @@ export function toAppUser(user: Awaited<ReturnType<typeof apiMe>>): User {
     school: user.profile?.school ?? undefined,
     nin: user.profile?.nin ?? undefined,
     welcomeSeenAt: user.welcomeSeenAt ?? null,
+    adminArea: user.adminState && user.adminLga ? { state: user.adminState, lga: user.adminLga } : null,
   };
 }
 

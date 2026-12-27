@@ -7,7 +7,7 @@ function fakeTx(options: { active: number; availability: CounsellorAvailability;
   const calls = { updateMany: [] as unknown[], assignments: [] as unknown[], notifications: [] as unknown[], discussionUpdates: [] as unknown[], take: 0 };
   const tx = {
     counsellorProfile: {
-      findUnique: async () => ({ id: 'c1', userId: 'u1', availability: options.availability, user: { status: options.userStatus ?? 'ACTIVE' }, topics: (options.topics ?? ['t1']).map((topicId) => ({ topicId })) }),
+      findUnique: async () => ({ id: 'c1', userId: 'u1', state: 'Lagos', lga: 'Ikorodu', availability: options.availability, user: { status: options.userStatus ?? 'ACTIVE' }, topics: (options.topics ?? ['t1']).map((topicId) => ({ topicId })) }),
       updateMany: async (args: unknown) => { calls.updateMany.push(args); return { count: 1 }; },
     },
     discussionAssignment: { count: async () => options.active, create: async (args: unknown) => { calls.assignments.push(args); return {}; } },

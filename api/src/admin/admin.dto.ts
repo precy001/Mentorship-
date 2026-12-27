@@ -4,6 +4,9 @@ import { MAX_AUDIENCE_GROUPS, READ_TIME_PATTERN, RESOURCE_CATEGORIES, SCHOLARSHI
 
 export class UserRoleDto {
   @IsString() @IsIn(['MEMBER', 'COUNSELLOR', 'ADMIN', 'SUPER_ADMIN']) role!: 'MEMBER' | 'COUNSELLOR' | 'ADMIN' | 'SUPER_ADMIN';
+  /** Super Admin only: the LGA (with its state) for this admin, mentor or invitation. */
+  @Trim() @IsOptional() @IsString() @MaxLength(100) state?: string;
+  @Trim() @IsOptional() @IsString() @MaxLength(120) lga?: string;
 }
 export class TopicDto {
   @Trim() @IsString() @MinLength(2, { message: 'Topic name must be at least 2 characters.' }) @MaxLength(120, { message: 'Topic name must be 120 characters or fewer.' }) name!: string;
@@ -19,6 +22,9 @@ export class AccountLookupDto {
 export class CounsellorInvitationDto {
   @NormalizeEmail() @IsEmail({}, { message: 'Enter a valid email address.' }) email!: string;
   @IsArray({ message: 'Select at least one mentoring topic.' }) @IsString({ each: true }) topicIds!: string[];
+  /** Super Admin only: the LGA (with its state) for this admin, mentor or invitation. */
+  @Trim() @IsOptional() @IsString() @MaxLength(100) state?: string;
+  @Trim() @IsOptional() @IsString() @MaxLength(120) lga?: string;
 }
 export class AccountStatusDto {
   @IsIn(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']) status!: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
@@ -32,6 +38,9 @@ export class WhatsAppInvitationDto {
   @Trim() @IsOptional() @IsString() @MaxLength(160, { message: 'Name must be 160 characters or fewer.' }) name?: string;
   /** Admins only (counsellor invitations use the inviting counsellor's own topics). */
   @IsOptional() @IsArray() @IsString({ each: true }) topicIds?: string[];
+  /** Super Admin only: the LGA (with its state) for this admin, mentor or invitation. */
+  @Trim() @IsOptional() @IsString() @MaxLength(100) state?: string;
+  @Trim() @IsOptional() @IsString() @MaxLength(120) lga?: string;
 }
 export class AcceptCounsellorInvitationDto {
   @IsString() @MinLength(20) token!: string;
@@ -47,6 +56,9 @@ export class CounsellorAvailabilityDto {
 class AudienceFields {
   @IsOptional() @IsArray({ message: 'Audience categories must be a list.' }) @ArrayMaxSize(MAX_AUDIENCE_GROUPS) @IsString({ each: true }) @MaxLength(100, { each: true }) audienceCategories?: string[];
   @IsOptional() @IsArray({ message: 'Audience subcategories must be a list.' }) @ArrayMaxSize(MAX_AUDIENCE_GROUPS) @IsString({ each: true }) @MaxLength(100, { each: true }) audienceSubcategories?: string[];
+  /** Super Admin only: one LGA (with its state), or null/empty for every LGA. Omitted on update = unchanged. */
+  @IsOptional() @IsString() @MaxLength(100) state?: string | null;
+  @IsOptional() @IsString() @MaxLength(120) lga?: string | null;
 }
 
 /** Optional official link. Omitted = unchanged on update; null or "" = remove. Only http(s) links are accepted. */

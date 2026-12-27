@@ -75,6 +75,9 @@ export type ApiUser = {
   emailVerifiedAt?: string | null;
   /** Null until the person has dismissed the one-time welcome. */
   welcomeSeenAt?: string | null;
+  /** The LGA an Admin manages (null for everyone else; the Super Admin manages every LGA). Missing from older API versions. */
+  adminState?: string | null;
+  adminLga?: string | null;
   profile?: {
     avatarUrl?: string | null;
     phoneNumber?: string | null;
@@ -521,12 +524,20 @@ export type AdminDashboardStats = {
   topics: number; openDiscussions: number; appointments: number; pendingRatings: number; resources: number; scholarships: number;
   /** Missing from older API versions. */
   grants?: number;
+  /** The LGA these counts cover (an LGA admin's); null = every LGA. Missing from older API versions. */
+  area?: LgaRef | null;
 };
+/** An LGA, named as the service areas name it. */
+export type LgaRef = { state: string; lga: string };
+/** "Ikorodu LGA" (or "Ikorodu LGA, Lagos" with the state). */
+export const lgaLabel = (area: LgaRef, withState = false) => `${area.lga} LGA${withState ? `, ${area.state}` : ""}`;
 export type AdminUser = {
   id: string; email: string; displayName: string | null;
   role: "MEMBER" | "COUNSELLOR" | "ADMIN" | "SUPER_ADMIN";
   status: string; emailVerifiedAt: string | null; createdAt: string;
-  counsellorProfile?: { availability: string; averageRating: number | null; ratingCount: number; topics: { topic: { id: string; name: string } }[] } | null;
+  /** The LGA an Admin manages. */
+  adminState?: string | null; adminLga?: string | null;
+  counsellorProfile?: { availability: string; averageRating: number | null; ratingCount: number; state?: string | null; lga?: string | null; topics: { topic: { id: string; name: string } }[] } | null;
   profile?: { category: { name: string } | null; subcategory: { name: string } | null } | null;
 };
 export type AdminTopic = { id: string; name: string; description: string | null; isActive: boolean; _count: { counsellors: number; discussions: number } };
@@ -548,8 +559,12 @@ export type DiscussionMessage = {
 };
 
 export const apiAdminDashboard = () => apiRequest<AdminDashboardStats>("/admin/dashboard", {}, true);
-export const apiAdminUsers = (search = "") => apiRequest<AdminUser[]>(`/admin/users${search ? `?search=${encodeURIComponent(search)}` : ""}`, {}, true);
-export const apiAdminSetRole = (userId: string, role: AdminUser["role"]) => apiRequest<Pick<AdminUser, "id" | "email" | "displayName" | "role" | "status">>(`/admin/users/${encodeURIComponent(userId)}/role`, { method: "PATCH", body: JSON.stringify({ role }) }, true);
+export const apiAdminUsers = (search = "", role?: AdminUser["role"]) => {
+  const query = [search ? `search=${encodeURIComponent(search)}` : "", role ? `role=${role}` : ""].filter(Boolean).join("&");
+  return apiRequest<AdminUser[]>(`/admin/users${query ? `?${query}` : ""}`, {}, true);
+};
+/** Super Admin: making someone an Admin or a mentor needs the LGA they will belong to. */
+export const apiAdminSetRole = (userId: string, role: AdminUser["role"], area?: LgaRef) => apiRequest<Pick<AdminUser, "id" | "email" | "displayName" | "role" | "status">>(`/admin/users/${encodeURIComponent(userId)}/role`, { method: "PATCH", body: JSON.stringify({ role, ...(area ?? {}) }) }, true);
 export const apiAdminTopics = () => apiRequest<AdminTopic[]>("/admin/topics", {}, true);
 export const apiAdminCreateTopic = (name: string, description?: string) => apiRequest<Omit<AdminTopic, "_count">>("/admin/topics", { method: "POST", body: JSON.stringify({ name, description }) }, true);
 export const apiAdminSetTopicActive = (id: string, isActive: boolean) => apiRequest<Omit<AdminTopic, "_count">>(`/admin/topics/${encodeURIComponent(id)}/active`, { method: "PATCH", body: JSON.stringify({ isActive }) }, true);
@@ -600,12 +615,12 @@ export const apiListAppointments = () => apiRequest<AppointmentRecord[]>("/appoi
 export const apiCreateAppointment = (input: { topicId: string; startsAt: string; endsAt: string; notes?: string }) => apiRequest<AppointmentRecord>("/appointments", { method: "POST", body: JSON.stringify(input) }, true);
 export const apiUpdateAppointmentStatus = (id: string, status: "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW") => apiRequest<AppointmentRecord>(`/appointments/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }, true);
 export const apiAdminSetAccountStatus = (userId: string, status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED") => apiRequest(`/admin/users/${encodeURIComponent(userId)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }, true);
-export const apiAdminInviteCounsellor = (email: string, topicIds: string[]) => apiRequest<{ message: string }>("/admin/counsellors/invitations", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), topicIds }) }, true);
+export const apiAdminInviteCounsellor = (email: string, topicIds: string[], area?: LgaRef) => apiRequest<{ message: string }>("/admin/counsellors/invitations", { method: "POST", body: JSON.stringify({ ...(area ?? {}), email: email.trim().toLowerCase(), topicIds }) }, true);
 /** `status` is PENDING_APPROVAL when a counsellor shared the invitation (an administrator approves it next). */
 export const apiAcceptCounsellorInvitation = (token: string) => apiRequest<{ id: string; email: string; role: string; status?: "APPROVED" | "PENDING_APPROVAL"; message?: string }>("/admin/counsellors/invitations/accept", { method: "POST", body: JSON.stringify({ token }) }, true);
 export type WhatsAppInvitation = { token: string; invitePath: string; whatsappNumber: string; expiresAt: string; requiresApproval: boolean; message: string };
 /** Administrators: creates a counsellor invitation to share from their own WhatsApp. */
-export const apiCreateWhatsAppInvitation = (input: { phoneNumber: string; name?: string; topicIds?: string[] }) => apiRequest<WhatsAppInvitation>("/admin/counsellors/invitations/whatsapp", { method: "POST", body: JSON.stringify(input) }, true);
+export const apiCreateWhatsAppInvitation = (input: { phoneNumber: string; name?: string; topicIds?: string[]; state?: string; lga?: string }) => apiRequest<WhatsAppInvitation>("/admin/counsellors/invitations/whatsapp", { method: "POST", body: JSON.stringify(input) }, true);
 /** Public https page for an invitation (WhatsApp only makes https links tappable); it opens the app. */
 export const invitationLink = (invitePath: string) => `${API_BASE_URL.replace(/\/$/, "")}${invitePath}`;
 export type CounsellorRequest = { id: string; phoneNumber: string | null; inviteeName: string | null; acceptedAt: string; invitedBy: { id: string; displayName: string | null; email: string } | null; applicant: { id: string; displayName: string | null; email: string } | null; topics: { id: string; name: string }[] };
@@ -614,15 +629,18 @@ export const apiAdminApproveCounsellorRequest = (id: string) => apiRequest<{ suc
 export const apiAdminDeclineCounsellorRequest = (id: string) => apiRequest<{ success: boolean }>(`/admin/counsellors/requests/${encodeURIComponent(id)}/decline`, { method: "POST" }, true);
 /** Who an item is for: membership category / subcategory slugs. Both empty = everyone. */
 export type Audience = { audienceCategories: string[]; audienceSubcategories: string[] };
-export type AdminResource = { id: string; title: string; category: string; readTime: string; description: string; imageUrl: string | null; isActive: boolean; createdAt?: string } & Partial<Audience>;
-export type AdminScholarship = { id: string; title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl: string | null; applyUrl?: string | null; isActive: boolean; createdAt?: string } & Partial<Audience>;
+/** Which LGA content is for. Empty = every LGA. Only the Super Admin chooses; an LGA admin's content is for their own LGA. */
+export type ContentArea = { state?: string | null; lga?: string | null };
+export type AdminResource = { id: string; title: string; category: string; readTime: string; description: string; imageUrl: string | null; isActive: boolean; createdAt?: string } & Partial<Audience> & ContentArea;
+export type AdminScholarship = { id: string; title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl: string | null; applyUrl?: string | null; isActive: boolean; createdAt?: string } & Partial<Audience> & ContentArea;
 /** A grant may be open all year (`deadline` null). */
-export type AdminGrant = { id: string; title: string; provider: string; amount: string | null; deadline: string | null; eligibility: string; description: string; imageUrl: string | null; applyUrl: string | null; isActive: boolean; createdAt?: string } & Partial<Audience>;
+export type AdminGrant = { id: string; title: string; provider: string; amount: string | null; deadline: string | null; eligibility: string; description: string; imageUrl: string | null; applyUrl: string | null; isActive: boolean; createdAt?: string } & Partial<Audience> & ContentArea;
 /** `imageUrl`: omit to keep the current image on update, null to remove it. */
-export type ResourceInput = { title: string; category: string; readTime: string; description: string; imageUrl?: string | null } & Partial<Audience>;
+export type ResourceInput = { title: string; category: string; readTime: string; description: string; imageUrl?: string | null } & Partial<Audience> & ContentArea;
 export type ScholarshipInput = { title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & Partial<Audience>;
 export type GrantInput = { title: string; provider: string; amount: string | null; deadline: string | null; eligibility: string; description: string; imageUrl?: string | null; applyUrl: string | null } & Partial<Audience>;
-export type ServiceAreaRecord = { id: string; state: string; lga: string; lcda: string; isActive: boolean };
+/** `lgaActive`: the Super Admin's switch for the whole LGA (missing from older API versions). */
+export type ServiceAreaRecord = { id: string; state: string; lga: string; lcda: string; isActive: boolean; lgaActive?: boolean };
 export type PublicResource = AdminResource;
 export type PublicScholarship = AdminScholarship;
 export type PublicGrant = AdminGrant;
@@ -658,9 +676,10 @@ export const apiGetServiceLgas = () => apiRequest<{ lgas: ActiveLga[] }>("/membe
 export type ActiveLcda = { id: string; state: string; lga: string; lcda: string };
 export const apiGetServiceLcdas = (state: string, lga: string) => apiRequest<{ lcdas: ActiveLcda[] }>(`/membership/lcdas?state=${encodeURIComponent(state)}&lga=${encodeURIComponent(lga)}`);
 export const apiGetLocations = () => apiRequest<{ locations: Omit<ServiceAreaRecord, "isActive">[] }>("/membership/locations");
-export const apiGetPublicResources = () => apiRequest<PublicResource[]>("/content/resources");
-export const apiGetPublicScholarships = () => apiRequest<PublicScholarship[]>("/content/scholarships");
-export const apiGetPublicGrants = () => apiRequest<PublicGrant[]>("/content/grants");
+// Sent with the sign-in so the server can add the member's own LGA's content to content for every LGA.
+export const apiGetPublicResources = () => apiRequest<PublicResource[]>("/content/resources", {}, true);
+export const apiGetPublicScholarships = () => apiRequest<PublicScholarship[]>("/content/scholarships", {}, true);
+export const apiGetPublicGrants = () => apiRequest<PublicGrant[]>("/content/grants", {}, true);
 export type PendingRating = { id: string; score: number; feedback: string | null; createdAt: string; author: { id: string; displayName: string | null; email: string }; counsellor: { user: { id: string; displayName: string | null; email: string } }; discussion: { id: string; title: string } | null; appointment: { id: string; startsAt: string } | null };
 export const apiAdminPendingRatings = () => apiRequest<PendingRating[]>("/ratings/pending", {}, true);
 export const apiAdminModerateRating = (id: string, status: "APPROVED" | "REJECTED") => apiRequest(`/ratings/${encodeURIComponent(id)}/moderation`, { method: "PATCH", body: JSON.stringify({ status }) }, true);
@@ -697,8 +716,8 @@ export const apiReadNotification = (id: string) => apiRequest<{ success: boolean
 // News & updates ------------------------------------------------------------------------------------------------
 /** A post in the News & updates feed (everyone who is signed in sees the same feed). */
 export type NewsPost = { id: string; title: string; body: string; imageUrl: string | null; linkUrl: string | null; pinned: boolean; publishedAt: string | null; updatedAt: string };
-export type AdminNewsPost = NewsPost & { isPublished: boolean; createdAt: string; author?: { id: string; displayName: string | null } | null };
-export type NewsInput = { title: string; body: string; imageUrl?: string | null; linkUrl: string | null; pinned: boolean; isPublished: boolean };
+export type AdminNewsPost = NewsPost & { isPublished: boolean; createdAt: string; author?: { id: string; displayName: string | null } | null } & ContentArea;
+export type NewsInput = { title: string; body: string; imageUrl?: string | null; linkUrl: string | null; pinned: boolean; isPublished: boolean } & ContentArea;
 export type NewsPage = { items: NewsPost[]; nextCursor: string | null };
 export const apiNewsFeed = (options: { cursor?: string | null; limit?: number } = {}) => {
   const query = [options.limit ? `limit=${options.limit}` : "", options.cursor ? `cursor=${encodeURIComponent(options.cursor)}` : ""].filter(Boolean).join("&");
@@ -729,6 +748,8 @@ export const apiCreateMenteeFeedback = (input: MenteeFeedbackInput) => apiReques
 export type ReportPeriod = 7 | 30 | 90 | 365;
 export type AdminReport = {
   period: { days: ReportPeriod; since: string };
+  /** One LGA, a whole state (lga null), or null for every LGA and state. Missing from older API versions. */
+  area?: { state: string; lga: string | null } | null;
   sessions: { completed: number; appointments: number; discussions: number };
   menteeFeedback: {
     total: number; followUp: number; averageEngagement: number | null; awaiting: number;
@@ -742,4 +763,6 @@ export type AdminReport = {
   mentors: { id: string; name: string; email: string; status: string; overallRating: number | null; overallRatingCount: number; ratingsInPeriod: number; averageInPeriod: number | null; ratingsAwaitingReview: number; sessionsCompleted: number; feedbackGiven: number }[];
   referrals: { joined: number; awaitingVerification: number; topReferrers: { name: string; email: string | null; role: string | null; joined: number }[] };
 };
-export const apiAdminReport = (days: ReportPeriod, followUpOnly = false) => apiRequest<AdminReport>(`/reports?days=${days}${followUpOnly ? "&followUp=true" : ""}`, {}, true);
+/** Super Admin: `area` limits the report to one LGA (LGA admins always get their own LGA's report). */
+export const apiAdminReport = (days: ReportPeriod, followUpOnly = false, area?: { state: string; lga?: string | null } | null) =>
+  apiRequest<AdminReport>(`/reports?days=${days}${followUpOnly ? "&followUp=true" : ""}${area ? `&state=${encodeURIComponent(area.state)}${area.lga ? `&lga=${encodeURIComponent(area.lga)}` : ""}` : ""}`, {}, true);

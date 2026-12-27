@@ -4,8 +4,10 @@ import { AppAlert } from "@/src/lib/alert";
 import { router } from "expo-router";
 import { Screen, Heading, Card, Button, Field, BackLink, IconBadge } from "@/src/components/UI";
 import { apiRequestPasswordReset } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 export default function ForgotPassword() {
+  useTheme();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

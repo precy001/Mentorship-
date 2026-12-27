@@ -4,6 +4,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { createNotification } from '../notifications/notifications.service';
 import { ACTIVE_DISCUSSION_STATUSES, MAX_ACTIVE_DISCUSSIONS } from '../discussions/assignment.util';
+import { memberArea } from '../common/admin-scope';
+import { adminCanSeeMember } from '../common/viewer-area';
+import { mentorsForMember } from '../discussions/assignment.util';
 
 const MIN_MINUTES = 15;
 const MAX_MINUTES = 120;
@@ -64,6 +67,8 @@ export class AppointmentsService {
 
     const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, isActive: true }, select: { id: true, name: true } });
     if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
+    // Members are matched with mentors from their own LGA.
+    const area = await memberArea(this.prisma, user.id);
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -71,7 +76,7 @@ export class AppointmentsService {
         if (memberClash) throw new BadRequestException('You already have an appointment at that time.');
 
         const eligible = await tx.counsellorProfile.findMany({
-          where: { availability: CounsellorAvailability.AVAILABLE, topics: { some: { topicId: topic.id } }, user: { status: 'ACTIVE' } },
+          where: { availability: CounsellorAvailability.AVAILABLE, topics: { some: { topicId: topic.id } }, user: { status: 'ACTIVE' }, ...mentorsForMember(area) },
           select: { id: true },
         });
 
@@ -110,7 +115,7 @@ export class AppointmentsService {
 
     const isMember = appointment.memberId === user.id;
     const isCounsellor = appointment.counsellor.userId === user.id;
-    const isAdmin = user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN;
+    const isAdmin = (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN) && (await adminCanSeeMember(this.prisma, user, appointment.memberId));
     if (!isMember && !isCounsellor && !isAdmin) throw new ForbiddenException('You do not have access to this appointment.');
     if (!OPEN_APPOINTMENT_STATUSES.includes(appointment.status)) throw new BadRequestException(`A ${label(appointment.status)} appointment cannot be rescheduled.`);
     if (appointment.startsAt <= new Date()) throw new BadRequestException('This appointment has already started and cannot be rescheduled.');
@@ -154,7 +159,7 @@ export class AppointmentsService {
 
     const isMember = appointment.memberId === user.id;
     const isCounsellor = appointment.counsellor.userId === user.id;
-    const isAdmin = user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN;
+    const isAdmin = (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN) && (await adminCanSeeMember(this.prisma, user, appointment.memberId));
     if (!isMember && !isCounsellor && !isAdmin) throw new ForbiddenException('You do not have access to this appointment.');
 
     if (!APPOINTMENT_TRANSITIONS[appointment.status].includes(status)) {

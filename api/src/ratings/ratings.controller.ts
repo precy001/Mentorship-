@@ -11,6 +11,6 @@ export class RatingsController {
   constructor(private readonly ratings: RatingsService) {}
   @Post() @Roles('MEMBER') create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateRatingDto) { return this.ratings.create(user, dto); }
   @Get('mine') @Roles('MEMBER') mine(@CurrentUser() user: AuthenticatedUser) { return this.ratings.listMine(user.id); }
-  @Get('pending') @Roles('ADMIN', 'SUPER_ADMIN') pending() { return this.ratings.listPending(); }
+  @Get('pending') @Roles('ADMIN', 'SUPER_ADMIN') pending(@CurrentUser() actor: AuthenticatedUser) { return this.ratings.listPending(actor); }
   @Patch(':id/moderation') @Roles('ADMIN', 'SUPER_ADMIN') moderate(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: ModerateRatingDto) { return this.ratings.moderate(actor, id, dto.status); }
 }

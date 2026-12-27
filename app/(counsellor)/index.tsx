@@ -13,11 +13,14 @@ import { MenteeFeedbackPanel } from "@/src/components/MenteeFeedbackPanel";
 import { useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
 import { apiCounsellorMe, apiCounsellorSetAvailability, apiListDiscussions, apiListAppointments, apiUpdateAppointmentStatus, apiRescheduleAppointment, CounsellorSelf, DiscussionRecord, AppointmentRecord } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
+import { AppearanceSetting } from "@/src/components/AppearanceSetting";
 
 type Availability = "AVAILABLE" | "OFFLINE" | "ON_LEAVE";
 const CAPACITY = 5;
 
 export default function CounsellorWorkspace() {
+  useTheme();
   const app = useApp();
   const news = useNews(app.user?.id);
   const [profile, setProfile] = useState<CounsellorSelf | null>(null);
@@ -162,6 +165,8 @@ export default function CounsellorWorkspace() {
       {news.items.length ? <Card style={{ gap: 0, paddingVertical: 4 }}>
         {news.items.slice(0, 3).map(item => <NewsCard key={item.id} compact item={item} isNew={isNewPost(item, news.lastSeenAt)} onPress={() => router.push({ pathname: "/news/[id]", params: { id: item.id } })} />)}
       </Card> : null}
+
+      <AppearanceSetting />
 
       <ListGroup>
         <ListRow icon="megaphone-outline" title="News & updates" subtitle="All announcements" badge={news.unseen ? `${news.unseen} new` : undefined} onPress={() => router.push("/news")} />

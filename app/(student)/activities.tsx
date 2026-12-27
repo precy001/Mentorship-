@@ -2,6 +2,7 @@ import React from "react";
 import { router } from "expo-router";
 import { Screen, Heading, SectionHeader, ListGroup, ListRow, type IconName, BackLink } from "@/src/components/UI";
 import { backToHome } from "@/src/lib/routes";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Activity = { title: string; description: string; slug: string; icon: IconName };
 
@@ -34,6 +35,7 @@ const GROUPS: { title: string; subtitle: string; items: Activity[] }[] = [
 ];
 
 export default function Activities() {
+  useTheme();
   const go = (slug: string) => slug === "counselling" ? router.push("/(student)/counselling") : router.push({ pathname: "/feature/[slug]", params: { slug } });
   return (
     <Screen tabBar>

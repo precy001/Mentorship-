@@ -3,9 +3,9 @@ import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, EmptyState, Field, Heading, LoadingBlock, Pill, Row, Segmented } from "@/src/components/UI";
-import { ImageUploadField, SmartImage } from "@/src/components/Forms";
+import { ImageUploadField, SelectField, SmartImage } from "@/src/components/Forms";
 import { AppAlert } from "@/src/lib/alert";
-import { colors } from "@/src/lib/theme";
+import { colors, themed } from "@/src/lib/theme";
 import { formatDateTime } from "@/src/lib/format";
 import { confirmAction, errorMessage, isSessionExpired } from "@/src/lib/feedback";
 import { hasErrors, validateLength } from "@/src/lib/validation";
@@ -15,22 +15,29 @@ import type { PickedImage } from "@/src/lib/imagePicker";
 import { useApp } from "@/src/context/AppContext";
 import {
   type AdminNewsPost, type NewsInput,
-  apiAdminCreateNews, apiAdminDeleteNews, apiAdminNews, apiAdminSetNewsFlags, apiAdminUpdateNews, apiAdminUploadContentImage,
+  apiAdminCreateNews, apiAdminDeleteNews, apiAdminNews, apiAdminSetNewsFlags, apiAdminUpdateNews, apiAdminUploadContentImage, lgaLabel, type LgaRef,
 } from "@/src/lib/api";
 
 type Errors = Record<string, string | null>;
 type Mode = "publish" | "draft";
-const empty = { title: "", body: "", linkUrl: "", pinned: false, mode: "publish" as Mode };
+const empty = { title: "", body: "", linkUrl: "", pinned: false, mode: "publish" as Mode, area: "" };
 const MAX_PINNED = 3;
 const validateLink = (value: string) => (!value.trim() || /^https?:\/\/\S+\.\S+/i.test(value.trim()) ? null : "Enter a full web address starting with https://, or leave it empty.");
-const cardStyle = { borderRadius: 18, borderColor: "#E5EBEF", backgroundColor: "#FFFFFF" };
+const cardStyle = themed(() => ({ borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface }));
 
 /**
  * Admin > News: write posts for everyone's News & updates feed (members, counsellors and admins).
  * Its own component with its own data, so the (already large) admin screen only has to show it. Posts can be
  * published at once or kept as drafts, pinned to the top (up to three), edited, unpublished or deleted.
  */
-export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onToast: (message: string, tone?: "success" | "error") => void }) {
+export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
+  disabled?: boolean;
+  onToast: (message: string, tone?: "success" | "error") => void;
+  /** Super Admin: post for every LGA or one LGA. */
+  lgaOptions?: { label: string; value: string }[];
+  /** LGA admin: posts go to members of this LGA. */
+  fixedArea?: LgaRef | null;
+}) {
   const app = useApp();
   const [posts, setPosts] = useState<AdminNewsPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +50,10 @@ export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onTo
   const upload = useRef<{ uri: string; url: string } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const locked = !!busyKey || !!disabled;
-  const pinnedCount = posts.filter((post) => post.pinned && post.isPublished).length;
+  // Pins are counted per audience: every-LGA posts together, and each LGA's posts together (as the server does).
+  const audienceKey = (post: { state?: string | null; lga?: string | null }) => (post.state && post.lga ? `${post.state}::${post.lga}` : "");
+  const formAudience = lgaOptions ? form.area : fixedArea ? `${fixedArea.state}::${fixedArea.lga}` : "";
+  const pinnedCount = posts.filter((post) => post.pinned && post.isPublished && audienceKey(post) === formAudience && post.id !== editing?.id).length;
 
   const load = useCallback(async () => {
     try {
@@ -80,7 +90,7 @@ export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onTo
 
   const startEdit = (post: AdminNewsPost) => {
     setEditing(post);
-    setForm({ title: post.title, body: post.body, linkUrl: post.linkUrl ?? "", pinned: post.pinned, mode: post.isPublished ? "publish" : "draft" });
+    setForm({ title: post.title, body: post.body, linkUrl: post.linkUrl ?? "", pinned: post.pinned, mode: post.isPublished ? "publish" : "draft", area: audienceKey(post) });
     setErrors({});
     setImage(null);
     setRemoveImage(false);
@@ -91,11 +101,15 @@ export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onTo
       title: validateLength(form.title, "Title", { min: 2, max: 160 }),
       body: validateLength(form.body, "Update", { min: 2, max: 5000 }),
       linkUrl: validateLink(form.linkUrl),
-      pinned: form.pinned && form.mode === "publish" && !(editing?.pinned && editing.isPublished) && pinnedCount >= MAX_PINNED ? `Up to ${MAX_PINNED} updates can be pinned. Unpin one first.` : null,
+      pinned: form.pinned && form.mode === "publish" && !(editing?.pinned && editing.isPublished) && pinnedCount >= MAX_PINNED ? `Up to ${MAX_PINNED} updates can be pinned for the same members. Unpin one first.` : null,
     };
     setErrors(next);
     if (hasErrors(next)) return onToast("Please fix the highlighted fields.", "error");
-    const input: NewsInput = { title: form.title.trim(), body: form.body.trim(), linkUrl: form.linkUrl.trim() || null, pinned: form.pinned, isPublished: form.mode === "publish" };
+    const [areaState, areaLga] = form.area.split("::");
+    const input: NewsInput = {
+      title: form.title.trim(), body: form.body.trim(), linkUrl: form.linkUrl.trim() || null, pinned: form.pinned, isPublished: form.mode === "publish",
+      ...(lgaOptions ? (areaState && areaLga ? { state: areaState, lga: areaLga } : { state: null, lga: null }) : {}),
+    };
     const ok = await run("save", editing ? "Update not saved" : "Update not posted", async () => {
       let imageUrl: string | null | undefined;
       if (image) {
@@ -127,6 +141,11 @@ export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onTo
         <Field label="Title" value={form.title} onChangeText={(value) => { setForm((f) => ({ ...f, title: value })); setErrors((e) => ({ ...e, title: null })); }} placeholder="e.g. New mentoring hours" required maxLength={160} error={errors.title} editable={!locked} />
         <Field label="Update" value={form.body} onChangeText={(value) => { setForm((f) => ({ ...f, body: value })); setErrors((e) => ({ ...e, body: null })); }} placeholder="Write the update…" required multiline maxLength={5000} error={errors.body} editable={!locked} />
         <ImageUploadField label="Picture" picked={image} existingUrl={editing?.imageUrl} existingRemoved={removeImage} onPick={(picked) => { setImage(picked); setRemoveImage(false); }} onRemove={() => { if (image) setImage(null); else setRemoveImage(true); }} disabled={locked} />
+        {lgaOptions ? (
+          <SelectField label="Who sees this" value={form.area} options={[{ label: "Everyone, in every LGA", value: "" }, ...lgaOptions]} onChange={(area) => setForm((f) => ({ ...f, area }))} helper="Choose one LGA to post only to people there." disabled={locked} />
+        ) : fixedArea ? (
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Posted to members and mentors in {lgaLabel(fixedArea)}.</Text>
+        ) : null}
         <Field label="Link" optional value={form.linkUrl} onChangeText={(value) => { setForm((f) => ({ ...f, linkUrl: value })); setErrors((e) => ({ ...e, linkUrl: null })); }} placeholder="https://" keyboardType="url" autoCapitalize="none" autoCorrect={false} helper="Shown as a “Read more” button." error={errors.linkUrl} editable={!locked} />
         <Pressable
           accessibilityRole="checkbox"
@@ -161,7 +180,7 @@ export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onTo
 
       {loading ? <LoadingBlock label="Loading updates…" /> : null}
       {loadError ? (
-        <Card style={{ ...cardStyle, borderColor: "#F3B5B5", backgroundColor: colors.errorBg }}>
+        <Card style={{ ...cardStyle, borderColor: colors.errorBorder, backgroundColor: colors.errorBg }}>
           <Text style={{ color: colors.error, fontWeight: "800" }}>Updates could not load</Text>
           <Text style={{ color: colors.error, fontSize: 12 }}>{loadError}</Text>
           <Button title="Retry" variant="secondary" size="sm" onPress={() => void load()} />
@@ -177,6 +196,7 @@ export function AdminNewsPanel({ disabled, onToast }: { disabled?: boolean; onTo
               <Row style={{ flexWrap: "wrap", gap: 6 }}>
                 <Pill label={post.isPublished ? "Published" : "Draft"} tone={post.isPublished ? "green" : "neutral"} />
                 {post.pinned ? <Pill label="Pinned" tone="purple" /> : null}
+                {lgaOptions ? <Pill label={post.lga ? `${post.lga} LGA` : "Every LGA"} tone="blue" /> : null}
               </Row>
               <Text style={{ color: colors.ink, fontWeight: "800" }}>{post.title}</Text>
               <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>{excerpt(post.body, 140)}</Text>

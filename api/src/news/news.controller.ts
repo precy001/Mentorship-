@@ -11,8 +11,8 @@ import { NewsService } from './news.service';
 @UseGuards(JwtAuthGuard)
 export class NewsController {
   constructor(private readonly news: NewsService) {}
-  @Get() feed(@Query() query: NewsFeedQuery) { return this.news.feed(query); }
-  @Get(':id') get(@Param('id') id: string) { return this.news.getPublished(id); }
+  @Get() feed(@CurrentUser() user: AuthenticatedUser, @Query() query: NewsFeedQuery) { return this.news.feed(query, user); }
+  @Get(':id') get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) { return this.news.getPublished(id, user); }
 }
 
 /** Writing the feed: administrators only. Images use the existing content image upload (POST /admin/uploads/content-image). */
@@ -21,9 +21,9 @@ export class NewsController {
 @Roles('ADMIN', 'SUPER_ADMIN')
 export class AdminNewsController {
   constructor(private readonly news: NewsService) {}
-  @Get() list() { return this.news.listAll(); }
-  @Post() create(@CurrentUser() actor: AuthenticatedUser, @Body() dto: NewsPostDto) { return this.news.create(actor.id, dto); }
-  @Put(':id') update(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: NewsPostDto) { return this.news.update(actor.id, id, dto); }
-  @Patch(':id') flags(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: NewsFlagsDto) { return this.news.setFlags(actor.id, id, dto); }
-  @Delete(':id') remove(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.news.remove(actor.id, id); }
+  @Get() list(@CurrentUser() actor: AuthenticatedUser) { return this.news.listAll(actor); }
+  @Post() create(@CurrentUser() actor: AuthenticatedUser, @Body() dto: NewsPostDto) { return this.news.create(actor, dto); }
+  @Put(':id') update(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: NewsPostDto) { return this.news.update(actor, id, dto); }
+  @Patch(':id') flags(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: NewsFlagsDto) { return this.news.setFlags(actor, id, dto); }
+  @Delete(':id') remove(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.news.remove(actor, id); }
 }

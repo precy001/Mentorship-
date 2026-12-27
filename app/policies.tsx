@@ -3,10 +3,11 @@ import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { Screen, Heading, BackLink, Card, ListGroup, ListRow, EmptyState, type IconName } from "@/src/components/UI";
-import { colors } from "@/src/lib/theme";
+import { colors, themed } from "@/src/lib/theme";
 import { leaveScreen } from "@/src/lib/routes";
 import { useApp } from "@/src/context/AppContext";
 import { POLICY_SUBTITLE, POLICY_TITLE, policyParts, versionLine, type PolicyBlock, type PolicyPart } from "@/src/lib/policyDocument";
+import { useTheme } from "@/src/context/ThemeContext";
 
 const ICONS: Record<string, IconName> = {
   terms: "document-text-outline",
@@ -26,6 +27,7 @@ const ICONS: Record<string, IconName> = {
  * Sign-up links straight to a schedule, so this screen also works before signing in.
  */
 export default function PoliciesScreen() {
+  useTheme();
   const app = useApp();
   const { part: partId } = useLocalSearchParams<{ part?: string }>();
   const back = () => leaveScreen(app.user?.role);
@@ -107,7 +109,7 @@ function PartView({ part }: { part: PolicyPart }) {
   );
 }
 
-const bodyText = { color: colors.ink, fontSize: 15, lineHeight: 23 } as const;
+const bodyText = themed(() => ({ color: colors.ink, fontSize: 15, lineHeight: 23 }) as const);
 
 function Block({ block }: { block: PolicyBlock }) {
   if (block.type === "paragraph") return <Text selectable style={bodyText}>{block.text}</Text>;

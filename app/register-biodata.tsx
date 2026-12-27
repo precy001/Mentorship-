@@ -10,6 +10,7 @@ import { parseDateString, toDateString } from "@/src/lib/validation";
 import { apiGetMembershipCategories, apiRegister, type MembershipCategory } from "@/src/lib/api";
 import { AcceptanceCheckbox } from "@/src/components/PolicyAcceptance";
 import { POLICY_VERSION, signUpStatements } from "@/src/lib/policyDocument";
+import { useTheme } from "@/src/context/ThemeContext";
 
 type Errors = Partial<Record<"name" | "email" | "whatsapp" | "dob" | "nin" | "category" | "subcategory" | "password" | "confirm" | "terms" | "privacy" | "referral", string>>;
 
@@ -21,6 +22,7 @@ const REFERRAL_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 const normalizeReferral = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 
 export default function RegisterBiodata() {
+  useTheme();
   const p = useLocalSearchParams<{ state?: string; lga?: string; lcda?: string; ref?: string }>();
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [whatsapp, setWhatsapp] = useState(""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
   // Stored as YYYY-MM-DD; the previous dd/mm/yyyy text was only ever converted to this before submission.

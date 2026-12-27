@@ -10,9 +10,11 @@ import { leaveScreen } from "@/src/lib/routes";
 import { useApp } from "@/src/context/AppContext";
 import { useNews } from "@/src/lib/news";
 import { apiNewsPost, type NewsPost } from "@/src/lib/api";
+import { useTheme } from "@/src/context/ThemeContext";
 
 /** One News & updates post in full. Taken from the loaded feed when possible, otherwise fetched once. */
 export default function NewsPostScreen() {
+  useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const app = useApp();
   const news = useNews(app.user?.id);

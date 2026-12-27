@@ -2,7 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { CounsellorAvailability, DiscussionStatus, UserRole, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
-import { assignWaitingDiscussions, MAX_ACTIVE_DISCUSSIONS, syncCounsellorWorkload } from './assignment.util';
+import { assignWaitingDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember, syncCounsellorWorkload } from './assignment.util';
+import { memberArea } from '../common/admin-scope';
+import { adminCanSeeMember } from '../common/viewer-area';
 import { fromOtherSide, isFromOtherSide, viewerSide } from './receipts';
 
 const AUTHOR = { select: { id: true, displayName: true, role: true } } as const;
@@ -53,11 +55,13 @@ export class DiscussionsService {
     if (user.role !== UserRole.MEMBER) throw new ForbiddenException('Only member accounts can start a mentoring discussion.');
     const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, isActive: true } });
     if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
+    // Members are matched with mentors from their own LGA.
+    const area = await memberArea(this.prisma, user.id);
     return this.prisma.$transaction(async tx => {
       const discussion = await tx.discussion.create({ data: { creatorId: user.id, topicId: topic.id, title: input.title.trim(), status: DiscussionStatus.OPEN } });
       await tx.discussionMessage.create({ data: { discussionId: discussion.id, authorId: user.id, body: input.message.trim() } });
       const counsellors = await tx.counsellorProfile.findMany({
-        where: { availability: CounsellorAvailability.AVAILABLE, topics: { some: { topicId: topic.id } }, user: { status: 'ACTIVE' } },
+        where: { availability: CounsellorAvailability.AVAILABLE, topics: { some: { topicId: topic.id } }, user: { status: 'ACTIVE' }, ...mentorsForMember(area) },
         select: { id: true },
       });
       const candidates: { id: string; active: number; appointmentLoad: number }[] = [];
@@ -306,7 +310,8 @@ export class DiscussionsService {
   }
 
   private async assertAccess(user: AuthenticatedUser, discussion: { creatorId: string; assignments: { counsellor: { userId: string } }[] }) {
-    if (user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN || discussion.creatorId === user.id) return;
+    if (discussion.creatorId === user.id) return;
+    if ((user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN) && (await adminCanSeeMember(this.prisma, user, discussion.creatorId))) return;
     if (user.role === UserRole.COUNSELLOR && discussion.assignments.some(a => a.counsellor.userId === user.id)) return;
     throw new ForbiddenException('You do not have access to this discussion.');
   }

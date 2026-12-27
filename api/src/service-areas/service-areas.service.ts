@@ -1,8 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import type { Area } from '../common/admin-scope';
 
 export type ActiveLga = { state: string; lga: string; lcdaCount: number };
 export type AreaInput = { state: string; lga: string; lcda: string };
+const lgaKey = (state: string, lga: string) => `${state}::${lga}`;
 
 const ORDER = [{ state: 'asc' as const }, { lga: 'asc' as const }, { lcda: 'asc' as const }];
 const clean = (value: string | undefined | null) => (value ?? '').trim().replace(/\s+/g, ' ');
@@ -11,6 +13,10 @@ const isUniqueViolation = (error: unknown) => typeof error === 'object' && error
 /**
  * The service_area table is the single source of truth for LGAs and LCDAs. Registration, the public
  * locations endpoints and the admin screens all read and write through this service.
+ *
+ * Two switches decide what sign-up offers: the Super Admin's switch for the whole LGA (PartnerLga) and each LCDA's
+ * own isActive. An LCDA appears only when both are on, so an LGA admin managing LCDAs can't reopen an LGA that the
+ * Super Admin switched off.
  */
 @Injectable()
 export class ServiceAreasService {
@@ -18,11 +24,31 @@ export class ServiceAreasService {
 
   /* ------------------------------------------------------------- public (registration) */
 
+  /** The LGAs the Super Admin has switched on, as "state::lga" keys. */
+  private async openLgaKeys(state?: string): Promise<Set<string>> {
+    const rows = await this.prisma.partnerLga.findMany({ where: { isActive: true, ...(clean(state) ? { state: clean(state) } : {}) }, select: { state: true, lga: true } });
+    return new Set(rows.map((row) => lgaKey(row.state, row.lga)));
+  }
+
+  private async isLgaOpen(state: string, lga: string): Promise<boolean> {
+    const row = await this.prisma.partnerLga.findUnique({ where: { state_lga: { state, lga } }, select: { isActive: true } });
+    return !!row?.isActive;
+  }
+
+  /** Makes sure an LGA has its on/off switch (a new LGA starts switched on, as new areas always have). */
+  private async ensureLgaSwitch(state: string, lga: string) {
+    await this.prisma.partnerLga.upsert({ where: { state_lga: { state, lga } }, create: { state, lga, isActive: true }, update: {} });
+  }
+
   /** Active LGAs that still have at least one active LCDA to choose from. */
   async listActiveLgas(state?: string): Promise<ActiveLga[]> {
-    const rows = await this.prisma.serviceArea.findMany({ where: { isActive: true, ...(clean(state) ? { state: clean(state) } : {}) }, orderBy: ORDER, select: { state: true, lga: true } });
+    const [rows, open] = await Promise.all([
+      this.prisma.serviceArea.findMany({ where: { isActive: true, ...(clean(state) ? { state: clean(state) } : {}) }, orderBy: ORDER, select: { state: true, lga: true } }),
+      this.openLgaKeys(state),
+    ]);
     const groups = new Map<string, ActiveLga>();
     for (const row of rows) {
+      if (!open.has(lgaKey(row.state, row.lga))) continue;
       const key = `${row.state}::${row.lga}`;
       const group = groups.get(key) ?? { state: row.state, lga: row.lga, lcdaCount: 0 };
       group.lcdaCount += 1;
@@ -34,6 +60,7 @@ export class ServiceAreasService {
   /** Active LCDAs that belong to exactly one LGA. */
   async listActiveLcdas(state: string, lga: string) {
     if (!clean(state) || !clean(lga)) throw new BadRequestException('Choose a state and an LGA first.');
+    if (!(await this.isLgaOpen(clean(state), clean(lga)))) return [];
     return this.prisma.serviceArea.findMany({ where: { isActive: true, state: clean(state), lga: clean(lga) }, orderBy: ORDER, select: { id: true, state: true, lga: true, lcda: true } });
   }
 
@@ -41,14 +68,33 @@ export class ServiceAreasService {
   async resolveActiveArea(state: string | undefined, lga: string | undefined, lcda: string | undefined) {
     if (!clean(state) || !clean(lga) || !clean(lcda)) throw new BadRequestException('Choose your state, LGA and LCDA from the available service areas.');
     const area = await this.prisma.serviceArea.findFirst({ where: { state: clean(state), lga: clean(lga), lcda: clean(lcda), isActive: true }, select: { id: true, state: true, lga: true, lcda: true } });
-    if (!area) throw new BadRequestException('This LGA/LCDA is not currently available for registration. Go back and choose an enabled area.');
+    if (!area || !(await this.isLgaOpen(area.state, area.lga))) throw new BadRequestException('This LGA/LCDA is not currently available for registration. Go back and choose an enabled area.');
     return area;
   }
 
   /* ------------------------------------------------------------- admin */
 
-  listAll() {
-    return this.prisma.serviceArea.findMany({ orderBy: ORDER });
+  /** Every LCDA (or one LGA's), each with its LGA's switch as `lgaActive`. */
+  async listAll(area?: Area | null) {
+    const [rows, switches] = await Promise.all([
+      this.prisma.serviceArea.findMany({ where: area ? { state: area.state, lga: area.lga } : {}, orderBy: ORDER }),
+      this.prisma.partnerLga.findMany({ where: area ? { state: area.state, lga: area.lga } : {}, select: { state: true, lga: true, isActive: true } }),
+    ]);
+    const open = new Set(switches.filter((row) => row.isActive).map((row) => lgaKey(row.state, row.lga)));
+    return rows.map((row) => ({ ...row, lgaActive: open.has(lgaKey(row.state, row.lga)) }));
+  }
+
+  /** Whether an LGA exists (has at least one LCDA or a switch). */
+  async lgaExists(state: string, lga: string): Promise<boolean> {
+    const [areas, switches] = await Promise.all([
+      this.prisma.serviceArea.count({ where: { state: clean(state), lga: clean(lga) } }),
+      this.prisma.partnerLga.count({ where: { state: clean(state), lga: clean(lga) } }),
+    ]);
+    return areas + switches > 0;
+  }
+
+  async findById(id: string) {
+    return this.prisma.serviceArea.findUnique({ where: { id } });
   }
 
   private async assertNoDuplicate(input: AreaInput, ignoreId?: string) {
@@ -66,6 +112,7 @@ export class ServiceAreasService {
     const data = { state: clean(input.state), lga: clean(input.lga), lcda: clean(input.lcda) };
     await this.assertNoDuplicate(data);
     try {
+      await this.ensureLgaSwitch(data.state, data.lga);
       return await this.prisma.serviceArea.create({ data });
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(`${data.lcda} already exists under ${data.lga}.`);
@@ -79,6 +126,7 @@ export class ServiceAreasService {
     const data = { state: clean(input.state), lga: clean(input.lga), lcda: clean(input.lcda) };
     await this.assertNoDuplicate(data, id);
     try {
+      await this.ensureLgaSwitch(data.state, data.lga);
       return await this.prisma.serviceArea.update({ where: { id }, data });
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(`${data.lcda} already exists under ${data.lga}.`);
@@ -92,11 +140,20 @@ export class ServiceAreasService {
     return area;
   }
 
-  /** Enables or disables every LCDA of one LGA. */
+  /**
+   * The Super Admin's switch for a whole LGA. Switching it off hides every LCDA without changing them, so switching
+   * it back on restores the LCDAs that were enabled. Switching on an LGA with no LCDA enabled enables all of them,
+   * so the LGA can be chosen at once.
+   */
   async setLgaActive(state: string, lga: string, isActive: boolean) {
-    const result = await this.prisma.serviceArea.updateMany({ where: { state: clean(state), lga: clean(lga) }, data: { isActive } });
-    if (!result.count) throw new NotFoundException('LGA not found.');
-    return { updated: result.count };
+    const where = { state: clean(state), lga: clean(lga) };
+    const total = await this.prisma.serviceArea.count({ where });
+    if (!total) throw new NotFoundException('LGA not found.');
+    await this.prisma.partnerLga.upsert({ where: { state_lga: where }, create: { ...where, isActive }, update: { isActive } });
+    if (isActive && !(await this.prisma.serviceArea.count({ where: { ...where, isActive: true } }))) {
+      await this.prisma.serviceArea.updateMany({ where, data: { isActive: true } });
+    }
+    return { updated: total };
   }
 
   async renameLga(state: string, lga: string, newLga: string) {
@@ -108,7 +165,20 @@ export class ServiceAreasService {
       const taken = await this.prisma.serviceArea.count({ where: { state: from.state, lga: { equals: to, mode: 'insensitive' } } });
       if (taken) throw new ConflictException(`An LGA named ${to} already exists. Move its LCDAs by editing them individually.`);
     }
-    await this.prisma.serviceArea.updateMany({ where: from, data: { lga: to } });
+    // Everything that names the LGA moves with it: its LCDAs and switch, the admins and mentors who belong to it,
+    // its content and mentor invitations, and the members who signed up there.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.serviceArea.updateMany({ where: from, data: { lga: to } });
+      await tx.partnerLga.updateMany({ where: from, data: { lga: to } });
+      await tx.user.updateMany({ where: { adminState: from.state, adminLga: from.lga }, data: { adminLga: to } });
+      await tx.counsellorProfile.updateMany({ where: from, data: { lga: to } });
+      await tx.counsellorInvitation.updateMany({ where: from, data: { lga: to } });
+      await tx.resource.updateMany({ where: from, data: { lga: to } });
+      await tx.scholarship.updateMany({ where: from, data: { lga: to } });
+      await tx.grant.updateMany({ where: from, data: { lga: to } });
+      await tx.newsPost.updateMany({ where: from, data: { lga: to } });
+      await tx.$executeRaw`UPDATE "UserProfile" SET "profileData" = jsonb_set("profileData", '{lga}', to_jsonb(${to}::text)) WHERE "stateOfResidence" = ${from.state} AND "profileData"->>'lga' = ${from.lga}`;
+    });
     return { updated: members };
   }
 
@@ -121,7 +191,13 @@ export class ServiceAreasService {
     const [total, active] = await Promise.all([this.prisma.serviceArea.count({ where }), this.prisma.serviceArea.count({ where: { ...where, isActive: true } })]);
     if (!total) throw new NotFoundException('LGA not found.');
     if (active) throw new BadRequestException('Disable every LCDA in this LGA before deleting it.');
+    const [admins, mentors] = await Promise.all([
+      this.prisma.user.count({ where: { role: 'ADMIN', adminState: where.state, adminLga: where.lga } }),
+      this.prisma.counsellorProfile.count({ where: { ...where, user: { role: 'COUNSELLOR' } } }),
+    ]);
+    if (admins || mentors) throw new BadRequestException(`Move or remove this LGA’s ${[admins ? `${admins} admin${admins === 1 ? '' : 's'}` : '', mentors ? `${mentors} mentor${mentors === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} before deleting it.`);
     const result = await this.prisma.serviceArea.deleteMany({ where });
+    await this.prisma.partnerLga.deleteMany({ where });
     return { deleted: result.count };
   }
 

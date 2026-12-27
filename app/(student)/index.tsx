@@ -13,8 +13,10 @@ import { NewsCard } from "@/src/components/NewsCard";
 import { HomeCarousel, NewsSlide } from "@/src/components/HomeCarousel";
 import { refreshNews, useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
+import { useTheme } from "@/src/context/ThemeContext";
 
 export default function StudentHome() {
+  useTheme();
   const app = useApp();
   const userId = app.user?.id;
   const news = useNews(userId);
@@ -64,7 +66,7 @@ export default function StudentHome() {
         <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} unread` : "Notifications"} onPress={() => go("notifications")} style={({ pressed }) => ({ width: 48, height: 48, backgroundColor: colors.surface, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line, opacity: pressed ? 0.8 : 1 })}>
           <Ionicons name="notifications-outline" size={22} color={colors.ink} />
           {unread > 0 ? (
-            <View style={{ position: "absolute", right: 5, top: 5, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.white, alignItems: "center", justifyContent: "center" }}>
+            <View style={{ position: "absolute", right: 5, top: 5, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.surface, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ color: colors.white, fontSize: 10, fontWeight: "800" }}>{unread > 9 ? "9+" : unread}</Text>
             </View>
           ) : null}

@@ -94,6 +94,10 @@ async function main(): Promise<void> {
   for (const [state, lga, lcda] of SERVICE_AREAS) {
     await prisma.serviceArea.upsert({ where: { state_lga_lcda: { state, lga, lcda } }, update: {}, create: { state, lga, lcda, isActive: isPartnerLga(state, lga) } });
   }
+  // Each LGA's on/off switch (Super Admin). Only partner LGAs start switched on; an existing switch is left alone.
+  for (const [state, lga] of new Map(SERVICE_AREAS.map(([state, lga]) => [`${state}::${lga}`, [state, lga] as const])).values()) {
+    await prisma.partnerLga.upsert({ where: { state_lga: { state, lga } }, update: {}, create: { state, lga, isActive: isPartnerLga(state, lga) } });
+  }
   await seedStarterContent();
   console.log('Mentorship+ reference data seeded. No user accounts or demo users were created.');
 }

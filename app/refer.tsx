@@ -8,12 +8,14 @@ import { leaveScreen } from "@/src/lib/routes";
 import { errorMessage } from "@/src/lib/feedback";
 import { apiMyReferral, referralLink, type MyReferral } from "@/src/lib/api";
 import { displayReferralCode, referralMessage, whatsAppShareUrl } from "@/src/lib/referral";
+import { useTheme } from "@/src/context/ThemeContext";
 
 /**
  * Refer a friend. Everyone has a personal code; friends enter it when they sign up (or it is filled in for them
  * when they open the shared link). The count of friends who joined updates each time the screen is shown.
  */
 export default function ReferScreen() {
+  useTheme();
   const app = useApp();
   const [data, setData] = useState<MyReferral | null>(null);
   const [error, setError] = useState("");

@@ -7,11 +7,12 @@ import { AppAlert } from "@/src/lib/alert";
 import { errorMessage, isSessionExpired } from "@/src/lib/feedback";
 import { validateEmail } from "@/src/lib/validation";
 import { counsellorInvitationText, looksLikePhoneNumber, whatsAppChatUrl } from "@/src/lib/invitation";
-import { apiAdminInviteCounsellor, apiCreateWhatsAppInvitation, invitationLink } from "@/src/lib/api";
+import { apiAdminInviteCounsellor, apiCreateWhatsAppInvitation, invitationLink, lgaLabel, type LgaRef } from "@/src/lib/api";
+import { SelectField } from "@/src/components/Forms";
 import { useApp } from "@/src/context/AppContext";
 
 type Channel = "email" | "whatsapp";
-type Errors = { email?: string | null; phone?: string | null; topics?: string | null };
+type Errors = { email?: string | null; phone?: string | null; topics?: string | null; area?: string | null };
 
 /**
  * Administrators invite counsellors here, by email or on WhatsApp. Choosing who counsels members is an
@@ -22,10 +23,14 @@ type Errors = { email?: string | null; phone?: string | null; topics?: string | 
  * - WhatsApp: the server creates a private link, then WhatsApp opens on the administrator's phone with the
  *   message ready to send to that number. Nothing is sent automatically. Up to 10 a day per administrator.
  */
-export function InviteCounsellorCard({ topics, disabled, onInvited }: {
+export function InviteCounsellorCard({ topics, disabled, onInvited, lgaOptions, fixedArea }: {
   topics: { id: string; name: string }[];
   disabled?: boolean;
   onInvited?: () => void;
+  /** Super Admin: the LGAs to choose from (each mentor belongs to one LGA). */
+  lgaOptions?: { label: string; value: string }[];
+  /** LGA admin: new mentors join this LGA. */
+  fixedArea?: LgaRef | null;
 }) {
   const app = useApp();
   const [channel, setChannel] = useState<Channel>("email");
@@ -33,6 +38,8 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [topicIds, setTopicIds] = useState<string[]>([]);
+  const [areaValue, setAreaValue] = useState("");
+  const chosenArea: LgaRef | undefined = lgaOptions ? (() => { const [state, lga] = areaValue.split("::"); return state && lga ? { state, lga } : undefined; })() : undefined;
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [lastWhatsApp, setLastWhatsApp] = useState<string | null>(null);
@@ -43,9 +50,10 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
       email: channel === "email" ? validateEmail(email) : null,
       phone: channel === "whatsapp" && !looksLikePhoneNumber(phone) ? "Enter the full WhatsApp number, for example 0803 123 4567 or +234 803 123 4567." : null,
       topics: topicIds.length ? null : "Select at least one mentoring topic.",
+      area: lgaOptions && !chosenArea ? "Choose the LGA the new mentor will belong to." : null,
     };
     setErrors(next);
-    return !next.email && !next.phone && !next.topics;
+    return !next.email && !next.phone && !next.topics && !next.area;
   };
 
   const fail = (title: string, error: unknown) => {
@@ -62,11 +70,11 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
     try {
       if (channel === "email") {
         const address = email.trim().toLowerCase();
-        await apiAdminInviteCounsellor(address, topicIds);
+        await apiAdminInviteCounsellor(address, topicIds, chosenArea);
         AppAlert.alert("Invitation sent", `An invitation was emailed to ${address}. It expires in seven days.`);
         setEmail("");
       } else {
-        const created = await apiCreateWhatsAppInvitation({ phoneNumber: phone.trim(), name: name.trim() || undefined, topicIds });
+        const created = await apiCreateWhatsAppInvitation({ phoneNumber: phone.trim(), name: name.trim() || undefined, topicIds, ...(chosenArea ?? {}) });
         const text = counsellorInvitationText({ name, link: invitationLink(created.invitePath) });
         try {
           await Linking.openURL(whatsAppChatUrl(created.whatsappNumber, text));
@@ -94,7 +102,7 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
   };
 
   return (
-    <Card style={{ gap: 12, borderRadius: 18, borderColor: "#E5EBEF", backgroundColor: "#FFFFFF" }}>
+    <Card style={{ gap: 12, borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface }}>
       <Heading title="Invitation details" small subtitle="Choose how to send it and the mentoring topics they will cover." />
       <Segmented<Channel>
         value={channel}
@@ -137,6 +145,12 @@ export function InviteCounsellorCard({ topics, disabled, onInvited }: {
           />
         </>
       )}
+
+      {lgaOptions ? (
+        <SelectField label="LGA" value={areaValue} options={lgaOptions} onChange={(value) => { setAreaValue(value); setErrors((e) => ({ ...e, area: null })); }} placeholder="Choose an LGA" required helper="Mentors are matched with members from their own LGA." error={errors.area ?? undefined} disabled={locked} />
+      ) : fixedArea ? (
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>The new mentor joins {lgaLabel(fixedArea)} and is matched with members there.</Text>
+      ) : null}
 
       <Text style={{ color: colors.ink, fontWeight: "700" }}>Assign topics <Text style={{ color: colors.error }}>*</Text></Text>
       {topics.length ? (

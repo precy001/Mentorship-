@@ -10,23 +10,26 @@ import { StorageService, type UploadableImage } from '../storage/storage.service
 import { ServiceAreasService } from '../service-areas/service-areas.service';
 import { CONTENT_IMAGE_FOLDER, DEFAULT_AUDIENCE, type Audience } from '../content/content.constants';
 import { createNotification } from '../notifications/notifications.service';
-import { assignWaitingDiscussions, countActiveDiscussions, MAX_ACTIVE_DISCUSSIONS } from '../discussions/assignment.util';
+import { assignWaitingDiscussions, countActiveDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember } from '../discussions/assignment.util';
+import { adminScope, areaLabel, memberArea, sameArea, scopedAreaWhere, scopedMemberWhere, type AdminScope, type Area } from '../common/admin-scope';
 
 type AudienceInput = { audienceCategories?: string[]; audienceSubcategories?: string[] };
-type ResourceInput = { title: string; category: string; readTime?: string; description: string; imageUrl?: string | null } & AudienceInput;
-type ScholarshipInput = { title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & AudienceInput;
-type GrantInput = { title: string; provider: string; amount?: string | null; deadline?: string | null; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & AudienceInput;
+/** Which LGA content is for (Super Admin only; an LGA admin's content is always for their own LGA). null lga = every LGA. */
+type AreaInput = { state?: string | null; lga?: string | null };
+type ResourceInput = { title: string; category: string; readTime?: string; description: string; imageUrl?: string | null } & AudienceInput & AreaInput;
+type ScholarshipInput = { title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & AudienceInput & AreaInput;
+type GrantInput = { title: string; provider: string; amount?: string | null; deadline?: string | null; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & AudienceInput & AreaInput;
 
 @Injectable()
 export class AdminService {
   constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly config: ConfigService, private readonly storage: StorageService, private readonly serviceAreas: ServiceAreasService) {}
 
-  async listResources(includeInactive = true) {
-    return this.prisma.resource.findMany({ where: includeInactive ? {} : { isActive: true }, orderBy: { createdAt: 'desc' } });
+  async listResources(actor: AuthenticatedUser) {
+    return this.prisma.resource.findMany({ where: scopedAreaWhere(adminScope(actor)), orderBy: { createdAt: 'desc' } });
   }
-  async uploadContentImage(actorId: string, file: UploadableImage) {
+  async uploadContentImage(actor: AuthenticatedUser, file: UploadableImage) {
     const { url } = await this.storage.uploadImage(CONTENT_IMAGE_FOLDER, file, 'Image uploads are not configured on the server. Contact the platform owner.');
-    await this.audit(actorId, 'CONTENT_IMAGE_UPLOADED', 'ContentImage', null, { url });
+    await this.audit(actor.id, 'CONTENT_IMAGE_UPLOADED', 'ContentImage', null, { url });
     return { imageUrl: url };
   }
 
@@ -69,63 +72,95 @@ export class AdminService {
     return url;
   }
 
-  async createResource(actorId: string, input: ResourceInput) {
+  /**
+   * Which LGA a piece of content is for. An LGA admin's content is always for their own LGA (and stays there on
+   * edit). The Super Admin chooses: no LGA = every LGA, or one LGA. Returns undefined for "unchanged" on update.
+   */
+  private async contentArea(actor: AuthenticatedUser, input: AreaInput, updating = false): Promise<{ state: string | null; lga: string | null } | undefined> {
+    const scope = adminScope(actor);
+    if (!scope.all) return updating ? undefined : { ...scope.area };
+    if (input.lga === undefined && input.state === undefined) return updating ? undefined : { state: null, lga: null };
+    const lga = (input.lga ?? '').trim();
+    const state = (input.state ?? '').trim();
+    if (!lga) return { state: null, lga: null };
+    if (!state || !(await this.serviceAreas.lgaExists(state, lga))) throw new BadRequestException('Choose an LGA from the list, or leave it as every LGA.');
+    return { state, lga };
+  }
+
+  /** Content, mentors and invitations outside an LGA admin's own LGA behave as if they don't exist. */
+  private assertInScope(actor: AuthenticatedUser, row: { state?: string | null; lga?: string | null }, notFound: string) {
+    const scope = adminScope(actor);
+    if (!scope.all && !sameArea(row, scope.area)) throw new NotFoundException(notFound);
+  }
+
+  async createResource(actor: AuthenticatedUser, input: ResourceInput) {
     const imageUrl = this.managedImageUrl(input.imageUrl);
     const audience = (await this.resolveAudience(input, DEFAULT_AUDIENCE.resource)) as Audience;
-    const resource = await this.prisma.resource.create({ data: { title: input.title.trim(), category: input.category.trim(), readTime: input.readTime?.trim() || '5 min read', description: input.description.trim(), imageUrl, ...audience } });
-    await this.audit(actorId, 'RESOURCE_CREATED', 'Resource', resource.id);
+    const area = await this.contentArea(actor, input);
+    const resource = await this.prisma.resource.create({ data: { title: input.title.trim(), category: input.category.trim(), readTime: input.readTime?.trim() || '5 min read', description: input.description.trim(), imageUrl, ...audience, ...area } });
+    await this.audit(actor.id, 'RESOURCE_CREATED', 'Resource', resource.id);
     return resource;
   }
-  async updateResource(actorId: string, id: string, input: ResourceInput) {
-    const existing = await this.prisma.resource.findUnique({ where: { id }, select: { id: true, imageUrl: true } });
+  async updateResource(actor: AuthenticatedUser, id: string, input: ResourceInput) {
+    const existing = await this.prisma.resource.findUnique({ where: { id }, select: { id: true, imageUrl: true, state: true, lga: true } });
     if (!existing) throw new NotFoundException('Resource not found.');
+    this.assertInScope(actor, existing, 'Resource not found.');
     const imageUrl = input.imageUrl === undefined ? undefined : this.managedImageUrl(input.imageUrl);
     const audience = await this.resolveAudience(input, undefined);
+    const area = await this.contentArea(actor, input, true);
     const resource = await this.prisma.resource.update({ where: { id }, data: {
       title: input.title.trim(), category: input.category.trim(), description: input.description.trim(),
       ...(input.readTime?.trim() ? { readTime: input.readTime.trim() } : {}),
       ...(imageUrl !== undefined ? { imageUrl } : {}),
       ...(audience ?? {}),
+      ...(area ?? {}),
     } });
-    await this.audit(actorId, 'RESOURCE_UPDATED', 'Resource', id);
+    await this.audit(actor.id, 'RESOURCE_UPDATED', 'Resource', id);
     if (imageUrl !== undefined && existing.imageUrl && existing.imageUrl !== imageUrl) void this.storage.deleteByUrl(existing.imageUrl);
     return resource;
   }
-  async deleteResource(actorId: string, id: string) {
-    const existing = await this.prisma.resource.findUnique({ where: { id }, select: { id: true, imageUrl: true } });
+  async deleteResource(actor: AuthenticatedUser, id: string) {
+    const existing = await this.prisma.resource.findUnique({ where: { id }, select: { id: true, imageUrl: true, state: true, lga: true } });
     if (!existing) throw new NotFoundException('Resource not found.');
+    this.assertInScope(actor, existing, 'Resource not found.');
     await this.prisma.resource.delete({ where: { id } });
-    await this.audit(actorId, 'RESOURCE_DELETED', 'Resource', id);
+    await this.audit(actor.id, 'RESOURCE_DELETED', 'Resource', id);
     void this.storage.deleteByUrl(existing.imageUrl);
     return { success: true };
   }
-  async setResourceActive(actorId: string, id: string, isActive: boolean) {
+  async setResourceActive(actor: AuthenticatedUser, id: string, isActive: boolean) {
+    const current = await this.prisma.resource.findUnique({ where: { id }, select: { state: true, lga: true } });
+    if (!current) throw new NotFoundException('Resource not found.');
+    this.assertInScope(actor, current, 'Resource not found.');
     const resource = await this.prisma.resource.update({ where: { id }, data: { isActive } }).catch(() => null);
     if (!resource) throw new NotFoundException('Resource not found.');
-    await this.audit(actorId, isActive ? 'RESOURCE_PUBLISHED' : 'RESOURCE_UNPUBLISHED', 'Resource', id);
+    await this.audit(actor.id, isActive ? 'RESOURCE_PUBLISHED' : 'RESOURCE_UNPUBLISHED', 'Resource', id);
     return resource;
   }
-  async listScholarships(includeInactive = true) {
-    return this.prisma.scholarship.findMany({ where: includeInactive ? {} : { isActive: true }, orderBy: { deadline: 'asc' } });
+  async listScholarships(actor: AuthenticatedUser) {
+    return this.prisma.scholarship.findMany({ where: scopedAreaWhere(adminScope(actor)), orderBy: { deadline: 'asc' } });
   }
   private parseDeadline(value: string): Date {
     const deadline = new Date(value);
     if (!Number.isFinite(deadline.getTime())) throw new BadRequestException('Enter a valid scholarship deadline.');
     return deadline;
   }
-  async createScholarship(actorId: string, input: ScholarshipInput) {
+  async createScholarship(actor: AuthenticatedUser, input: ScholarshipInput) {
     const deadline = this.parseDeadline(input.deadline);
     if (deadline.getTime() <= Date.now()) throw new BadRequestException('The scholarship deadline must be in the future.');
     const imageUrl = this.managedImageUrl(input.imageUrl);
     const applyUrl = this.applyUrl(input.applyUrl) ?? null;
     const audience = (await this.resolveAudience(input, DEFAULT_AUDIENCE.scholarship)) as Audience;
-    const scholarship = await this.prisma.scholarship.create({ data: { title: input.title.trim(), provider: input.provider.trim(), level: input.level.trim(), deadline, eligibility: input.eligibility.trim(), description: input.description.trim(), imageUrl, applyUrl, ...audience } });
-    await this.audit(actorId, 'SCHOLARSHIP_CREATED', 'Scholarship', scholarship.id);
+    const area = await this.contentArea(actor, input);
+    const scholarship = await this.prisma.scholarship.create({ data: { ...area, title: input.title.trim(), provider: input.provider.trim(), level: input.level.trim(), deadline, eligibility: input.eligibility.trim(), description: input.description.trim(), imageUrl, applyUrl, ...audience } });
+    await this.audit(actor.id, 'SCHOLARSHIP_CREATED', 'Scholarship', scholarship.id);
     return scholarship;
   }
-  async updateScholarship(actorId: string, id: string, input: ScholarshipInput) {
-    const existing = await this.prisma.scholarship.findUnique({ where: { id }, select: { id: true, deadline: true, imageUrl: true } });
+  async updateScholarship(actor: AuthenticatedUser, id: string, input: ScholarshipInput) {
+    const existing = await this.prisma.scholarship.findUnique({ where: { id }, select: { id: true, deadline: true, imageUrl: true, state: true, lga: true } });
     if (!existing) throw new NotFoundException('Scholarship not found.');
+    this.assertInScope(actor, existing, 'Scholarship not found.');
+    const area = await this.contentArea(actor, input, true);
     const deadline = this.parseDeadline(input.deadline);
     // An already-expired listing can still be corrected; only a *changed* deadline must lie in the future.
     if (deadline.getTime() !== existing.deadline.getTime() && deadline.getTime() <= Date.now()) throw new BadRequestException('The scholarship deadline must be in the future.');
@@ -138,28 +173,33 @@ export class AdminService {
       ...(imageUrl !== undefined ? { imageUrl } : {}),
       ...(applyUrl !== undefined ? { applyUrl } : {}),
       ...(audience ?? {}),
+      ...(area ?? {}),
     } });
-    await this.audit(actorId, 'SCHOLARSHIP_UPDATED', 'Scholarship', id);
+    await this.audit(actor.id, 'SCHOLARSHIP_UPDATED', 'Scholarship', id);
     if (imageUrl !== undefined && existing.imageUrl && existing.imageUrl !== imageUrl) void this.storage.deleteByUrl(existing.imageUrl);
     return scholarship;
   }
-  async deleteScholarship(actorId: string, id: string) {
-    const existing = await this.prisma.scholarship.findUnique({ where: { id }, select: { id: true, imageUrl: true } });
+  async deleteScholarship(actor: AuthenticatedUser, id: string) {
+    const existing = await this.prisma.scholarship.findUnique({ where: { id }, select: { id: true, imageUrl: true, state: true, lga: true } });
     if (!existing) throw new NotFoundException('Scholarship not found.');
+    this.assertInScope(actor, existing, 'Scholarship not found.');
     await this.prisma.scholarship.delete({ where: { id } });
-    await this.audit(actorId, 'SCHOLARSHIP_DELETED', 'Scholarship', id);
+    await this.audit(actor.id, 'SCHOLARSHIP_DELETED', 'Scholarship', id);
     void this.storage.deleteByUrl(existing.imageUrl);
     return { success: true };
   }
-  async setScholarshipActive(actorId: string, id: string, isActive: boolean) {
+  async setScholarshipActive(actor: AuthenticatedUser, id: string, isActive: boolean) {
+    const current = await this.prisma.scholarship.findUnique({ where: { id }, select: { state: true, lga: true } });
+    if (!current) throw new NotFoundException('Scholarship not found.');
+    this.assertInScope(actor, current, 'Scholarship not found.');
     const scholarship = await this.prisma.scholarship.update({ where: { id }, data: { isActive } }).catch(() => null);
     if (!scholarship) throw new NotFoundException('Scholarship not found.');
-    await this.audit(actorId, isActive ? 'SCHOLARSHIP_PUBLISHED' : 'SCHOLARSHIP_UNPUBLISHED', 'Scholarship', id);
+    await this.audit(actor.id, isActive ? 'SCHOLARSHIP_PUBLISHED' : 'SCHOLARSHIP_UNPUBLISHED', 'Scholarship', id);
     return scholarship;
   }
   /* ---------------------------------------------------------------- grants */
-  async listGrants() {
-    return this.prisma.grant.findMany({ orderBy: [{ deadline: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }] });
+  async listGrants(actor: AuthenticatedUser) {
+    return this.prisma.grant.findMany({ where: scopedAreaWhere(adminScope(actor)), orderBy: [{ deadline: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }] });
   }
   /** Grant deadlines are optional (open all year). A new or changed deadline must be in the future. */
   private grantDeadline(value: string | null | undefined, existing?: Date | null): Date | null | undefined {
@@ -171,21 +211,24 @@ export class AdminService {
     if (!unchanged && deadline.getTime() <= Date.now()) throw new BadRequestException('The grant deadline must be in the future, or leave it empty for a grant that is open all year.');
     return deadline;
   }
-  async createGrant(actorId: string, input: GrantInput) {
+  async createGrant(actor: AuthenticatedUser, input: GrantInput) {
     const deadline = this.grantDeadline(input.deadline) ?? null;
     const imageUrl = this.managedImageUrl(input.imageUrl);
     const applyUrl = this.applyUrl(input.applyUrl) ?? null;
     const audience = (await this.resolveAudience(input, DEFAULT_AUDIENCE.grant)) as Audience;
-    const grant = await this.prisma.grant.create({ data: {
+    const area = await this.contentArea(actor, input);
+    const grant = await this.prisma.grant.create({ data: { ...area,
       title: input.title.trim(), provider: input.provider.trim(), amount: input.amount?.trim() || null, deadline,
       eligibility: input.eligibility.trim(), description: input.description.trim(), imageUrl, applyUrl, ...audience,
     } });
-    await this.audit(actorId, 'GRANT_CREATED', 'Grant', grant.id);
+    await this.audit(actor.id, 'GRANT_CREATED', 'Grant', grant.id);
     return grant;
   }
-  async updateGrant(actorId: string, id: string, input: GrantInput) {
-    const existing = await this.prisma.grant.findUnique({ where: { id }, select: { id: true, deadline: true, imageUrl: true } });
+  async updateGrant(actor: AuthenticatedUser, id: string, input: GrantInput) {
+    const existing = await this.prisma.grant.findUnique({ where: { id }, select: { id: true, deadline: true, imageUrl: true, state: true, lga: true } });
     if (!existing) throw new NotFoundException('Grant not found.');
+    this.assertInScope(actor, existing, 'Grant not found.');
+    const area = await this.contentArea(actor, input, true);
     const deadline = this.grantDeadline(input.deadline, existing.deadline);
     const imageUrl = input.imageUrl === undefined ? undefined : this.managedImageUrl(input.imageUrl);
     const applyUrl = this.applyUrl(input.applyUrl);
@@ -197,87 +240,129 @@ export class AdminService {
       ...(imageUrl !== undefined ? { imageUrl } : {}),
       ...(applyUrl !== undefined ? { applyUrl } : {}),
       ...(audience ?? {}),
+      ...(area ?? {}),
     } });
-    await this.audit(actorId, 'GRANT_UPDATED', 'Grant', id);
+    await this.audit(actor.id, 'GRANT_UPDATED', 'Grant', id);
     if (imageUrl !== undefined && existing.imageUrl && existing.imageUrl !== imageUrl) void this.storage.deleteByUrl(existing.imageUrl);
     return grant;
   }
-  async deleteGrant(actorId: string, id: string) {
-    const existing = await this.prisma.grant.findUnique({ where: { id }, select: { id: true, imageUrl: true } });
+  async deleteGrant(actor: AuthenticatedUser, id: string) {
+    const existing = await this.prisma.grant.findUnique({ where: { id }, select: { id: true, imageUrl: true, state: true, lga: true } });
     if (!existing) throw new NotFoundException('Grant not found.');
+    this.assertInScope(actor, existing, 'Grant not found.');
     await this.prisma.grant.delete({ where: { id } });
-    await this.audit(actorId, 'GRANT_DELETED', 'Grant', id);
+    await this.audit(actor.id, 'GRANT_DELETED', 'Grant', id);
     void this.storage.deleteByUrl(existing.imageUrl);
     return { success: true };
   }
-  async setGrantActive(actorId: string, id: string, isActive: boolean) {
+  async setGrantActive(actor: AuthenticatedUser, id: string, isActive: boolean) {
+    const current = await this.prisma.grant.findUnique({ where: { id }, select: { state: true, lga: true } });
+    if (!current) throw new NotFoundException('Grant not found.');
+    this.assertInScope(actor, current, 'Grant not found.');
     const grant = await this.prisma.grant.update({ where: { id }, data: { isActive } }).catch(() => null);
     if (!grant) throw new NotFoundException('Grant not found.');
-    await this.audit(actorId, isActive ? 'GRANT_PUBLISHED' : 'GRANT_UNPUBLISHED', 'Grant', id);
+    await this.audit(actor.id, isActive ? 'GRANT_PUBLISHED' : 'GRANT_UNPUBLISHED', 'Grant', id);
     return grant;
   }
 
-  async listServiceAreas() { return this.serviceAreas.listAll(); }
-  async createServiceArea(actorId: string, input: { state: string; lga: string; lcda: string }) {
-    const area = await this.serviceAreas.create(input);
-    await this.audit(actorId, 'SERVICE_AREA_CREATED', 'ServiceArea', area.id, { lga: area.lga, lcda: area.lcda });
+  /** The Super Admin sees every LGA; an LGA admin sees only their own LGA's LCDAs. */
+  async listServiceAreas(actor: AuthenticatedUser) { return this.serviceAreas.listAll(adminScope(actor).area); }
+
+  /** An LGA admin may only touch LCDAs inside their own LGA, and can't move one to another LGA. */
+  private async scopedAreaInput(actor: AuthenticatedUser, input: { state: string; lga: string; lcda: string }, existingId?: string) {
+    const scope = adminScope(actor);
+    if (existingId) {
+      const existing = await this.serviceAreas.findById(existingId);
+      if (!existing || (!scope.all && !sameArea(existing, scope.area))) throw new NotFoundException('Service area not found.');
+    }
+    return scope.all ? input : { ...input, state: scope.area.state, lga: scope.area.lga };
+  }
+  async createServiceArea(actor: AuthenticatedUser, input: { state: string; lga: string; lcda: string }) {
+    const area = await this.serviceAreas.create(await this.scopedAreaInput(actor, input));
+    await this.audit(actor.id, 'SERVICE_AREA_CREATED', 'ServiceArea', area.id, { lga: area.lga, lcda: area.lcda });
     return area;
   }
-  async updateServiceArea(actorId: string, id: string, input: { state: string; lga: string; lcda: string }) {
-    const area = await this.serviceAreas.update(id, input);
-    await this.audit(actorId, 'SERVICE_AREA_UPDATED', 'ServiceArea', id, { lga: area.lga, lcda: area.lcda });
+  async updateServiceArea(actor: AuthenticatedUser, id: string, input: { state: string; lga: string; lcda: string }) {
+    const area = await this.serviceAreas.update(id, await this.scopedAreaInput(actor, input, id));
+    await this.audit(actor.id, 'SERVICE_AREA_UPDATED', 'ServiceArea', id, { lga: area.lga, lcda: area.lcda });
     return area;
   }
-  async setServiceAreaActive(actorId: string, id: string, isActive: boolean) {
+  async setServiceAreaActive(actor: AuthenticatedUser, id: string, isActive: boolean) {
+    const current = await this.serviceAreas.findById(id);
+    const scope = adminScope(actor);
+    if (!current || (!scope.all && !sameArea(current, scope.area))) throw new NotFoundException('Service area not found.');
     const area = await this.serviceAreas.setActive(id, isActive);
-    await this.audit(actorId, isActive ? 'SERVICE_AREA_ENABLED' : 'SERVICE_AREA_DISABLED', 'ServiceArea', id);
+    await this.audit(actor.id, isActive ? 'SERVICE_AREA_ENABLED' : 'SERVICE_AREA_DISABLED', 'ServiceArea', id);
     return area;
   }
-  async setLgaActive(actorId: string, state: string, lga: string, isActive: boolean) {
+  async setLgaActive(actor: AuthenticatedUser, state: string, lga: string, isActive: boolean) {
     const result = await this.serviceAreas.setLgaActive(state, lga, isActive);
-    await this.audit(actorId, isActive ? 'LGA_ENABLED' : 'LGA_DISABLED', 'ServiceArea', null, { state, lga, updated: result.updated });
+    await this.audit(actor.id, isActive ? 'LGA_ENABLED' : 'LGA_DISABLED', 'ServiceArea', null, { state, lga, updated: result.updated });
     return result;
   }
-  async renameLga(actorId: string, state: string, lga: string, newLga: string) {
+  async renameLga(actor: AuthenticatedUser, state: string, lga: string, newLga: string) {
     const result = await this.serviceAreas.renameLga(state, lga, newLga);
-    await this.audit(actorId, 'LGA_RENAMED', 'ServiceArea', null, { state, from: lga, to: newLga, updated: result.updated });
+    await this.audit(actor.id, 'LGA_RENAMED', 'ServiceArea', null, { state, from: lga, to: newLga, updated: result.updated });
     return result;
   }
-  async deleteLga(actorId: string, state: string, lga: string) {
+  async deleteLga(actor: AuthenticatedUser, state: string, lga: string) {
     const result = await this.serviceAreas.removeLga(state, lga);
-    await this.audit(actorId, 'LGA_DELETED', 'ServiceArea', null, { state, lga, deleted: result.deleted });
+    await this.audit(actor.id, 'LGA_DELETED', 'ServiceArea', null, { state, lga, deleted: result.deleted });
     return result;
   }
-  async deleteServiceArea(actorId: string, id: string) {
+  async deleteServiceArea(actor: AuthenticatedUser, id: string) {
+    const current = await this.serviceAreas.findById(id);
+    const scope = adminScope(actor);
+    if (!current || (!scope.all && !sameArea(current, scope.area))) throw new NotFoundException('Service area not found.');
     const result = await this.serviceAreas.remove(id);
-    await this.audit(actorId, 'SERVICE_AREA_DELETED', 'ServiceArea', id);
+    await this.audit(actor.id, 'SERVICE_AREA_DELETED', 'ServiceArea', id);
     return result;
   }
 
-  async dashboard() {
-    const [users, members, counsellors, admins, topics, openDiscussions, appointments, pendingRatings, resources, scholarships, grants] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.user.count({ where: { role: UserRole.MEMBER, status: UserStatus.ACTIVE } }),
-      this.prisma.user.count({ where: { role: UserRole.COUNSELLOR, status: UserStatus.ACTIVE } }),
-      this.prisma.user.count({ where: { role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] }, status: UserStatus.ACTIVE } }),
+  /** Counts for the overview. An LGA admin's counts cover their own LGA only (counts, never member lists). */
+  async dashboard(actor: AuthenticatedUser) {
+    const scope = adminScope(actor);
+    const inArea = scopedMemberWhere(scope);
+    const contentArea = scopedAreaWhere(scope);
+    const adminWhere: Prisma.UserWhereInput = scope.all ? { role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] } } : { role: UserRole.ADMIN, adminState: scope.area.state, adminLga: scope.area.lga };
+    const [members, counsellors, admins, topics, openDiscussions, appointments, pendingRatings, resources, scholarships, grants, allUsers] = await Promise.all([
+      this.prisma.user.count({ where: { role: UserRole.MEMBER, status: UserStatus.ACTIVE, ...inArea } }),
+      this.prisma.user.count({ where: { role: UserRole.COUNSELLOR, status: UserStatus.ACTIVE, ...(scope.all ? {} : { counsellorProfile: { is: contentArea } }) } }),
+      this.prisma.user.count({ where: { ...adminWhere, status: UserStatus.ACTIVE } }),
       this.prisma.counsellingTopic.count({ where: { isActive: true } }),
-      this.prisma.discussion.count({ where: { status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_MEMBER'] } } }),
-      this.prisma.appointment.count({ where: { status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULED'] } } }),
-      this.prisma.counsellorRating.count({ where: { moderationStatus: 'PENDING' } }),
-      this.prisma.resource.count({ where: { isActive: true } }),
-      this.prisma.scholarship.count({ where: { isActive: true } }),
-      this.prisma.grant.count({ where: { isActive: true } }),
+      this.prisma.discussion.count({ where: { status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_MEMBER'] }, creator: inArea } }),
+      this.prisma.appointment.count({ where: { status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULED'] }, member: inArea } }),
+      this.prisma.counsellorRating.count({ where: { moderationStatus: 'PENDING', author: inArea } }),
+      this.prisma.resource.count({ where: { isActive: true, ...contentArea } }),
+      this.prisma.scholarship.count({ where: { isActive: true, ...contentArea } }),
+      this.prisma.grant.count({ where: { isActive: true, ...contentArea } }),
+      scope.all ? this.prisma.user.count() : Promise.resolve(null),
     ]);
-    return { users, members, counsellors, admins, topics, openDiscussions, appointments, pendingRatings, resources, scholarships, grants };
+    const users = allUsers ?? members + counsellors + admins;
+    return { users, members, counsellors, admins, topics, openDiscussions, appointments, pendingRatings, resources, scholarships, grants, area: scope.area };
   }
 
-  async listUsers(query = '') {
+  /**
+   * Accounts. The Super Admin sees everyone and can filter by role. An LGA admin never sees members (the app's
+   * users), the Super Admin, or anyone from another LGA: only their own LGA's mentors and fellow admins.
+   */
+  async listUsers(actor: AuthenticatedUser, query = '', role?: string) {
+    const scope = adminScope(actor);
     const search = query.trim();
+    const searchWhere: Prisma.UserWhereInput = search ? { OR: [{ email: { contains: search, mode: 'insensitive' } }, { displayName: { contains: search, mode: 'insensitive' } }] } : {};
+    const roleFilter = (['MEMBER', 'COUNSELLOR', 'ADMIN', 'SUPER_ADMIN'] as const).find((value) => value === role);
+    const scopeWhere: Prisma.UserWhereInput = scope.all
+      ? (roleFilter ? { role: roleFilter } : {})
+      : { OR: [
+          ...(!roleFilter || roleFilter === 'COUNSELLOR' ? [{ role: UserRole.COUNSELLOR, counsellorProfile: { is: { state: scope.area.state, lga: scope.area.lga } } }] : []),
+          ...(!roleFilter || roleFilter === 'ADMIN' ? [{ role: UserRole.ADMIN, adminState: scope.area.state, adminLga: scope.area.lga }] : []),
+        ] };
+    if (!scope.all && roleFilter && roleFilter !== 'COUNSELLOR' && roleFilter !== 'ADMIN') return [];
     return this.prisma.user.findMany({
-      where: search ? { OR: [{ email: { contains: search, mode: 'insensitive' } }, { displayName: { contains: search, mode: 'insensitive' } }] } : {},
+      where: { AND: [searchWhere, scopeWhere] },
       orderBy: { createdAt: 'desc' }, take: 100,
-      select: { id: true, email: true, displayName: true, role: true, status: true, emailVerifiedAt: true, createdAt: true,
-        counsellorProfile: { select: { availability: true, averageRating: true, ratingCount: true, topics: { include: { topic: { select: { id: true, name: true } } } } } },
+      select: { id: true, email: true, displayName: true, role: true, status: true, emailVerifiedAt: true, createdAt: true, adminState: true, adminLga: true,
+        counsellorProfile: { select: { availability: true, averageRating: true, ratingCount: true, state: true, lga: true, topics: { include: { topic: { select: { id: true, name: true } } } } } },
         profile: { select: { category: { select: { name: true } }, subcategory: { select: { name: true } } } } },
     });
   }
@@ -303,31 +388,68 @@ export class AdminService {
     await tx.counsellorProfile.update({ where: { id: counsellorId }, data: { availability: CounsellorAvailability.OFFLINE } });
   }
 
-  async setRole(actor: AuthenticatedUser, userId: string, role: UserRole) {
+  /** The Super Admin's choice of LGA, checked against the LGAs that exist. */
+  private async requireLga(area: Partial<Area> | undefined, message: string): Promise<Area> {
+    const state = area?.state?.trim() ?? '';
+    const lga = area?.lga?.trim() ?? '';
+    if (!state || !lga || !(await this.serviceAreas.lgaExists(state, lga))) throw new BadRequestException(message);
+    return { state, lga };
+  }
+
+  /**
+   * Roles. The Super Admin appoints Admins (each to one LGA), moves them to another LGA, revokes them, and makes or
+   * moves mentors (each mentor belongs to one LGA). An LGA admin can only take mentor access away from a mentor in
+   * their own LGA; new mentors join through invitations.
+   */
+  async setRole(actor: AuthenticatedUser, userId: string, role: UserRole, areaInput?: Partial<Area>) {
+    const scope = adminScope(actor);
     const target = await this.prisma.user.findUnique({ where: { id: userId }, include: { counsellorProfile: true } });
     if (!target) throw new NotFoundException('Account not found.');
     if (target.id === actor.id) throw new BadRequestException('You cannot change your own role.');
-    if (actor.role !== 'SUPER_ADMIN' && (role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN || target.role === UserRole.ADMIN || target.role === UserRole.SUPER_ADMIN)) {
-      throw new ForbiddenException('Only a Super Admin can appoint or change administrator accounts.');
+    if (!scope.all) {
+      const ownMentor = target.role === UserRole.COUNSELLOR && sameArea(target.counsellorProfile, scope.area);
+      if (!ownMentor) throw new NotFoundException('Account not found.');
+      if (role !== UserRole.MEMBER) throw new ForbiddenException('LGA admins can remove mentor access from their own mentors. New mentors join through an invitation.');
     }
-    if (target.role === UserRole.SUPER_ADMIN && actor.role !== 'SUPER_ADMIN') throw new ForbiddenException('Only a Super Admin can manage this account.');
+    const area = role === UserRole.ADMIN
+      ? await this.requireLga(areaInput, 'Choose the LGA this admin will manage.')
+      : role === UserRole.COUNSELLOR
+        ? await this.requireLga(areaInput, 'Choose the LGA this mentor will belong to.')
+        : null;
     return this.prisma.$transaction(async tx => {
-      const updated = await tx.user.update({ where: { id: userId }, data: { role }, select: { id: true, email: true, displayName: true, role: true, status: true } });
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: { role, adminState: role === UserRole.ADMIN ? area!.state : null, adminLga: role === UserRole.ADMIN ? area!.lga : null },
+        select: { id: true, email: true, displayName: true, role: true, status: true, adminState: true, adminLga: true },
+      });
       if (role === UserRole.COUNSELLOR) {
-        await tx.counsellorProfile.upsert({ where: { userId }, create: { userId, availability: CounsellorAvailability.OFFLINE }, update: {} });
-        await createNotification(tx, userId, 'You are now a mentor', 'An administrator gave your account mentor access. Ask an administrator to assign your topics, then set yourself to Available to receive discussions.', 'COUNSELLOR');
-      } else if (target.counsellorProfile) {
+        await tx.counsellorProfile.upsert({ where: { userId }, create: { userId, availability: CounsellorAvailability.OFFLINE, state: area!.state, lga: area!.lga }, update: { state: area!.state, lga: area!.lga } });
+        if (target.role !== UserRole.COUNSELLOR) {
+          await createNotification(tx, userId, 'You are now a mentor', `An administrator gave your account mentor access for ${areaLabel(area!)}. Ask an administrator to assign your topics, then set yourself to Available to receive discussions.`, 'COUNSELLOR');
+        } else if (!sameArea(target.counsellorProfile, area!)) {
+          await createNotification(tx, userId, 'Your LGA has changed', `You now mentor members in ${areaLabel(area!)}.`, 'COUNSELLOR');
+        }
+      } else if (target.counsellorProfile && target.role === UserRole.COUNSELLOR) {
         // Preserve history, release active work and let an administrator reassign affected discussions.
         await this.releaseCounsellorWork(tx, target.counsellorProfile.id, 'COUNSELLOR_ROLE_REVOKED');
       }
-      await tx.auditLog.create({ data: { actorId: actor.id, action: 'USER_ROLE_CHANGED', entityType: 'User', entityId: userId, metadata: { from: target.role, to: role } } });
+      if (role === UserRole.ADMIN && (target.role !== UserRole.ADMIN || target.adminState !== area!.state || target.adminLga !== area!.lga)) {
+        await createNotification(tx, userId, 'You are an LGA admin', `The Super Admin made you the administrator for ${areaLabel(area!)}. Open the app again to see your admin dashboard.`, 'ACCOUNT');
+      }
+      if (target.role === UserRole.ADMIN && role !== UserRole.ADMIN) {
+        await createNotification(tx, userId, 'Admin access removed', 'The Super Admin removed your administrator access. Your account is now a regular account.', 'ACCOUNT');
+      }
+      await tx.auditLog.create({ data: { actorId: actor.id, action: 'USER_ROLE_CHANGED', entityType: 'User', entityId: userId, metadata: { from: target.role, to: role, ...(area ? { state: area.state, lga: area.lga } : {}) } } });
       return updated;
     });
   }
 
   async setAccountStatus(actor: AuthenticatedUser, userId: string, status: UserStatus) {
-    const target = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, status: true, emailVerifiedAt: true } });
+    const scope = adminScope(actor);
+    const target = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, status: true, emailVerifiedAt: true, counsellorProfile: { select: { state: true, lga: true } } } });
     if (!target) throw new NotFoundException('Account not found.');
+    // An LGA admin can suspend or reactivate only the mentors in their own LGA.
+    if (!scope.all && !(target.role === UserRole.COUNSELLOR && sameArea(target.counsellorProfile, scope.area))) throw new NotFoundException('Account not found.');
     if (status === UserStatus.ACTIVE && !target.emailVerifiedAt) throw new BadRequestException('The account email must be verified before the account can be activated.');
     if (target.id === actor.id) throw new BadRequestException('You cannot change your own account status.');
     if ((target.role === UserRole.ADMIN || target.role === UserRole.SUPER_ADMIN) && actor.role !== UserRole.SUPER_ADMIN) throw new ForbiddenException('Only a Super Admin can change an administrator account status.');
@@ -342,7 +464,14 @@ export class AdminService {
     });
   }
 
-  async inviteCounsellor(actor: AuthenticatedUser, emailInput: string, topicIds: string[]) {
+  /** The LGA a new mentor will belong to: the inviting admin's own LGA, or the one the Super Admin chose. */
+  private async invitationArea(actor: AuthenticatedUser, input?: Partial<Area>): Promise<Area> {
+    const scope = adminScope(actor);
+    return scope.all ? this.requireLga(input, 'Choose the LGA the new mentor will belong to.') : scope.area;
+  }
+
+  async inviteCounsellor(actor: AuthenticatedUser, emailInput: string, topicIds: string[], areaInput?: Partial<Area>) {
+    const area = await this.invitationArea(actor, areaInput);
     const email = emailInput.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, role: true } });
     if (user && user.role !== UserRole.MEMBER && user.role !== UserRole.COUNSELLOR) throw new ConflictException('This email belongs to an administrator account.');
@@ -352,7 +481,7 @@ export class AdminService {
     const rawToken = randomBytes(32).toString('base64url');
     const tokenHash = createHash('sha256').update(rawToken).digest('hex');
     await this.prisma.counsellorInvitation.updateMany({ where: { email, acceptedAt: null }, data: { acceptedAt: new Date() } });
-    await this.prisma.counsellorInvitation.create({ data: { email, tokenHash, topicIds: uniqueTopicIds, invitedById: actor.id, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) } });
+    await this.prisma.counsellorInvitation.create({ data: { email, tokenHash, topicIds: uniqueTopicIds, invitedById: actor.id, state: area.state, lga: area.lga, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) } });
     const base = (this.config.get<string>('AUTH_COUNSELLOR_INVITATION_URL') || 'guidanceplus://counsellor-invite').replace(/\/$/, '');
     const actionUrl = `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
     try {
@@ -378,8 +507,9 @@ export class AdminService {
    * choosing who counsels members is an administrative decision, so it stays with the people who are accountable
    * for it. The invitation is approved at creation, so accepting it makes the person a counsellor straight away.
    */
-  async inviteCounsellorByWhatsApp(actor: AuthenticatedUser, input: { phoneNumber: string; name?: string; topicIds?: string[] }) {
+  async inviteCounsellorByWhatsApp(actor: AuthenticatedUser, input: { phoneNumber: string; name?: string; topicIds?: string[]; state?: string; lga?: string }) {
     if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.SUPER_ADMIN) throw new ForbiddenException('Only administrators can invite mentors.');
+    const area = await this.invitationArea(actor, input);
     const phoneNumber = toWhatsAppNumber(input.phoneNumber);
     if (!phoneNumber) throw new BadRequestException('Enter a valid WhatsApp number, for example 0803 123 4567 or +234 803 123 4567.');
     const requested = [...new Set(input.topicIds ?? [])];
@@ -394,7 +524,7 @@ export class AdminService {
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const invitation = await this.prisma.counsellorInvitation.create({ data: {
       channel: 'WHATSAPP', phoneNumber, inviteeName: input.name?.trim() || null, tokenHash, topicIds: requested,
-      invitedById: actor.id, requiresApproval: false, expiresAt,
+      invitedById: actor.id, requiresApproval: false, expiresAt, state: area.state, lga: area.lga,
     } });
     await this.prisma.auditLog.create({ data: { actorId: actor.id, action: 'COUNSELLOR_INVITED_WHATSAPP', entityType: 'CounsellorInvitation', entityId: invitation.id, metadata: { topicCount: requested.length } } });
     return {
@@ -409,9 +539,10 @@ export class AdminService {
   }
 
   /** Grants the counsellor role with the invitation's topics. Runs inside the caller's transaction. */
-  private async grantCounsellorRole(tx: Prisma.TransactionClient, userId: string, topicIds: string[], assignedById: string) {
+  private async grantCounsellorRole(tx: Prisma.TransactionClient, userId: string, topicIds: string[], assignedById: string, area: Area | null) {
     const updated = await tx.user.update({ where: { id: userId }, data: { role: UserRole.COUNSELLOR }, select: { id: true, email: true, role: true } });
-    const profile = await tx.counsellorProfile.upsert({ where: { userId }, create: { userId, availability: CounsellorAvailability.OFFLINE }, update: {} });
+    const where = area ? { state: area.state, lga: area.lga } : {};
+    const profile = await tx.counsellorProfile.upsert({ where: { userId }, create: { userId, availability: CounsellorAvailability.OFFLINE, ...where }, update: where });
     await tx.counsellorTopicAssignment.deleteMany({ where: { counsellorId: profile.id } });
     if (topicIds.length) await tx.counsellorTopicAssignment.createMany({ data: topicIds.map(topicId => ({ counsellorId: profile.id, topicId, assignedById })) });
     return updated;
@@ -438,7 +569,7 @@ export class AdminService {
       return this.prisma.$transaction(async tx => {
         const consumed = await tx.counsellorInvitation.updateMany({ where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { acceptedAt: new Date(), acceptedById: user.id } });
         if (consumed.count !== 1) throw new BadRequestException('This invitation has already been used or expired.');
-        const admins = await tx.user.findMany({ where: { role: { in: [UserRole.ADMIN, UserRole.SUPER_ADMIN] }, status: UserStatus.ACTIVE }, select: { id: true } });
+        const admins = await tx.user.findMany({ where: { status: UserStatus.ACTIVE, OR: [{ role: UserRole.SUPER_ADMIN }, ...(invitation.state && invitation.lga ? [{ role: UserRole.ADMIN, adminState: invitation.state, adminLga: invitation.lga }] : [])] }, select: { id: true } });
         for (const admin of admins) await createNotification(tx, admin.id, 'Mentor request to review', `${user.email} accepted a mentor invitation shared on WhatsApp. Approve or decline it in Admin > Mentoring.`, 'COUNSELLOR');
         await createNotification(tx, invitation.invitedById, 'Invitation accepted', `${user.email} accepted your mentor invitation. An administrator will review it.`, 'COUNSELLOR');
         await createNotification(tx, user.id, 'Request sent for approval', 'Thank you. An administrator will review your mentor request. You will be notified here when it is approved.', 'COUNSELLOR');
@@ -451,7 +582,7 @@ export class AdminService {
     return this.prisma.$transaction(async tx => {
       const consumed = await tx.counsellorInvitation.updateMany({ where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } }, data: { acceptedAt: new Date(), acceptedById: user.id, approvedAt: new Date() } });
       if (consumed.count !== 1) throw new BadRequestException('This invitation has already been used or expired.');
-      const updated = await this.grantCounsellorRole(tx, user.id, topicIds, invitation.invitedById);
+      const updated = await this.grantCounsellorRole(tx, user.id, topicIds, invitation.invitedById, invitation.state && invitation.lga ? { state: invitation.state, lga: invitation.lga } : null);
       await tx.auditLog.create({ data: { actorId: user.id, action: 'COUNSELLOR_INVITATION_ACCEPTED', entityType: 'User', entityId: user.id, metadata: { invitedById: invitation.invitedById, topicIds } } });
       await createNotification(tx, user.id, 'Welcome, mentor', 'Your invitation was accepted. Set your availability to Available when you are ready to receive discussions.', 'COUNSELLOR');
       await createNotification(tx, invitation.invitedById, 'Mentor invitation accepted', `${user.email} accepted the mentor invitation.`, 'COUNSELLOR');
@@ -460,9 +591,9 @@ export class AdminService {
   }
 
   /** Counsellor requests waiting for an administrator: legacy WhatsApp invitations shared by counsellors and accepted. */
-  async listCounsellorRequests() {
+  async listCounsellorRequests(actor: AuthenticatedUser) {
     const requests = await this.prisma.counsellorInvitation.findMany({
-      where: { requiresApproval: true, acceptedAt: { not: null }, approvedAt: null, declinedAt: null },
+      where: { requiresApproval: true, acceptedAt: { not: null }, approvedAt: null, declinedAt: null, ...scopedAreaWhere(adminScope(actor)) },
       orderBy: { acceptedAt: 'asc' },
       select: { id: true, phoneNumber: true, inviteeName: true, topicIds: true, invitedById: true, acceptedById: true, acceptedAt: true },
     });
@@ -487,6 +618,9 @@ export class AdminService {
   async approveCounsellorRequest(actor: AuthenticatedUser, id: string) {
     const request = await this.prisma.counsellorInvitation.findUnique({ where: { id } });
     if (!request || !request.requiresApproval || !request.acceptedAt || !request.acceptedById || request.approvedAt || request.declinedAt) throw new NotFoundException('This mentor request was not found or has already been decided.');
+    this.assertInScope(actor, request, 'This mentor request was not found or has already been decided.');
+    const scope = adminScope(actor);
+    const mentorArea: Area | null = request.state && request.lga ? { state: request.state, lga: request.lga } : scope.area;
     const applicant = await this.prisma.user.findUnique({ where: { id: request.acceptedById }, select: { id: true, email: true, role: true, status: true } });
     if (!applicant || applicant.status !== UserStatus.ACTIVE) throw new BadRequestException('This account is not active, so it cannot become a mentor.');
     if (applicant.role !== UserRole.MEMBER) throw new BadRequestException('Only member accounts can be approved as mentors.');
@@ -495,7 +629,7 @@ export class AdminService {
     return this.prisma.$transaction(async tx => {
       const decided = await tx.counsellorInvitation.updateMany({ where: { id, approvedAt: null, declinedAt: null }, data: { approvedAt: new Date(), approvedById: actor.id } });
       if (decided.count !== 1) throw new BadRequestException('This mentor request has already been decided.');
-      await this.grantCounsellorRole(tx, applicant.id, topicIds, actor.id);
+      await this.grantCounsellorRole(tx, applicant.id, topicIds, actor.id, mentorArea);
       await createNotification(tx, applicant.id, 'You are now a mentor', 'An administrator approved your mentor request. Open the app again to see your mentor workspace, then set yourself to Available when you are ready.', 'COUNSELLOR');
       await createNotification(tx, request.invitedById, 'Mentor approved', `${applicant.email}, whom you invited, is now a mentor.`, 'COUNSELLOR');
       await tx.auditLog.create({ data: { actorId: actor.id, action: 'COUNSELLOR_REQUEST_APPROVED', entityType: 'User', entityId: applicant.id, metadata: { invitationId: id, topicIds } } });
@@ -506,6 +640,7 @@ export class AdminService {
   async declineCounsellorRequest(actor: AuthenticatedUser, id: string) {
     const request = await this.prisma.counsellorInvitation.findUnique({ where: { id } });
     if (!request || !request.requiresApproval || !request.acceptedAt || request.approvedAt || request.declinedAt) throw new NotFoundException('This mentor request was not found or has already been decided.');
+    this.assertInScope(actor, request, 'This mentor request was not found or has already been decided.');
     return this.prisma.$transaction(async tx => {
       const decided = await tx.counsellorInvitation.updateMany({ where: { id, approvedAt: null, declinedAt: null }, data: { declinedAt: new Date(), approvedById: actor.id } });
       if (decided.count !== 1) throw new BadRequestException('This mentor request has already been decided.');
@@ -516,26 +651,34 @@ export class AdminService {
     });
   }
 
-  async listAppointments() {
-    return this.prisma.appointment.findMany({ orderBy: { startsAt: 'desc' }, take: 100, include: {
+  async listAppointments(actor: AuthenticatedUser) {
+    return this.prisma.appointment.findMany({ where: { member: scopedMemberWhere(adminScope(actor)) }, orderBy: { startsAt: 'desc' }, take: 100, include: {
       member: { select: { id: true, displayName: true, email: true } },
       counsellor: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       topic: { select: { id: true, name: true } },
     } });
   }
-  async listAuditLogs() {
-    return this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, displayName: true, email: true, role: true } } } });
+  /** The Super Admin sees every action; an LGA admin sees the actions of their own LGA's admins. */
+  async listAuditLogs(actor: AuthenticatedUser) {
+    const scope = adminScope(actor);
+    return this.prisma.auditLog.findMany({ where: scope.all ? {} : { actor: { role: UserRole.ADMIN, adminState: scope.area.state, adminLga: scope.area.lga } }, orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, displayName: true, email: true, role: true } } } });
   }
 
-  async listUnassignedDiscussions() {
-    return this.prisma.discussion.findMany({ where: { status: { in: ['OPEN', 'REASSIGNMENT_REQUIRED'] }, assignments: { none: { releasedAt: null } } }, orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }], include: { topic: { select: { id: true, name: true } }, creator: { select: { id: true, displayName: true, email: true } }, _count: { select: { messages: true } } } });
+  async listUnassignedDiscussions(actor: AuthenticatedUser) {
+    return this.prisma.discussion.findMany({ where: { status: { in: ['OPEN', 'REASSIGNMENT_REQUIRED'] }, assignments: { none: { releasedAt: null } }, creator: scopedMemberWhere(adminScope(actor)) }, orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }], include: { topic: { select: { id: true, name: true } }, creator: { select: { id: true, displayName: true, email: true } }, _count: { select: { messages: true } } } });
   }
 
   async autoAssignDiscussion(actor: AuthenticatedUser, discussionId: string) {
+    const scope = adminScope(actor);
     const discussion = await this.prisma.discussion.findUnique({ where: { id: discussionId }, include: { topic: true } });
     if (!discussion || ![ 'OPEN', 'REASSIGNMENT_REQUIRED' ].includes(discussion.status)) throw new NotFoundException('An assignable discussion was not found.');
+    const area = await memberArea(this.prisma, discussion.creatorId);
+    if (!scope.all && !(area && sameArea(area, scope.area))) throw new NotFoundException('An assignable discussion was not found.');
     return this.prisma.$transaction(async tx => {
-      const eligible = await tx.counsellorProfile.findMany({ where: { availability: CounsellorAvailability.AVAILABLE, topics: { some: { topicId: discussion.topicId } }, user: { status: UserStatus.ACTIVE } }, select: { id: true } });
+      const base = { availability: CounsellorAvailability.AVAILABLE, topics: { some: { topicId: discussion.topicId } }, user: { status: UserStatus.ACTIVE } };
+      let eligible = await tx.counsellorProfile.findMany({ where: { ...base, ...mentorsForMember(area) }, select: { id: true } });
+      // The Super Admin can reach across LGAs when the member's own LGA has no mentor free for this topic.
+      if (!eligible.length && scope.all && area) eligible = await tx.counsellorProfile.findMany({ where: base, select: { id: true } });
       const candidates: { id: string; active: number; appointmentLoad: number }[] = [];
       for (const item of eligible) {
         const [active, appointmentLoad] = await Promise.all([
@@ -545,7 +688,7 @@ export class AdminService {
         if (active < 5) candidates.push({ id: item.id, active, appointmentLoad });
       }
       candidates.sort((a, b) => a.active - b.active || a.appointmentLoad - b.appointmentLoad);
-      if (!candidates[0]) throw new BadRequestException('No available mentor is assigned to this topic.');
+      if (!candidates[0]) throw new BadRequestException(area && !scope.all ? `No available mentor in ${areaLabel(area)} covers this topic yet.` : 'No available mentor is assigned to this topic.');
       const activeAssignment = await tx.discussionAssignment.findFirst({ where: { discussionId, releasedAt: null } });
       if (activeAssignment) throw new ConflictException('This discussion has already been assigned. Refresh the list.');
       const assignment = await tx.discussionAssignment.create({ data: { discussionId, counsellorId: candidates[0].id, assignedByRule: 'ADMIN_MANUAL_AUTO', } });
@@ -564,7 +707,7 @@ export class AdminService {
     return this.prisma.counsellingTopic.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { counsellors: true, discussions: true } } } });
   }
 
-  async createTopic(actorId: string, name: string, description?: string) {
+  async createTopic(actor: AuthenticatedUser, name: string, description?: string) {
     const clean = name.trim();
     const duplicate = await this.prisma.counsellingTopic.findFirst({ where: { name: { equals: clean, mode: 'insensitive' } }, select: { id: true } });
     if (duplicate) throw new ConflictException('A topic with this name already exists.');
@@ -573,7 +716,7 @@ export class AdminService {
     if (!slug) throw new BadRequestException('Enter a valid topic name.');
     try {
       const topic = await this.prisma.counsellingTopic.create({ data: { slug: `${slug}-${randomUUID().slice(0, 6)}`, name: clean, description: description?.trim() || null } });
-      await this.audit(actorId, 'TOPIC_CREATED', 'CounsellingTopic', topic.id);
+      await this.audit(actor.id, 'TOPIC_CREATED', 'CounsellingTopic', topic.id);
       return topic;
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') throw new ConflictException('A topic with this name already exists.');
@@ -581,10 +724,10 @@ export class AdminService {
     }
   }
 
-  async setTopicActive(actorId: string, topicId: string, isActive: boolean) {
+  async setTopicActive(actor: AuthenticatedUser, topicId: string, isActive: boolean) {
     const topic = await this.prisma.counsellingTopic.update({ where: { id: topicId }, data: { isActive } }).catch(() => null);
     if (!topic) throw new NotFoundException('Topic not found.');
-    await this.audit(actorId, isActive ? 'TOPIC_ACTIVATED' : 'TOPIC_DEACTIVATED', 'CounsellingTopic', topicId);
+    await this.audit(actor.id, isActive ? 'TOPIC_ACTIVATED' : 'TOPIC_DEACTIVATED', 'CounsellingTopic', topicId);
     return topic;
   }
 
@@ -593,6 +736,7 @@ export class AdminService {
     if (account?.role !== UserRole.COUNSELLOR) throw new BadRequestException('Only mentor accounts can receive topic assignments.');
     const counsellor = await this.prisma.counsellorProfile.findUnique({ where: { userId } });
     if (!counsellor) throw new NotFoundException('Mentor profile not found. Promote this account to Mentor first.');
+    this.assertInScope(actor, counsellor, 'Mentor profile not found.');
     const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: [...new Set(topicIds)] }, isActive: true }, select: { id: true } });
     if (topics.length !== new Set(topicIds).size) throw new BadRequestException('One or more selected topics are invalid or inactive.');
     await this.prisma.$transaction(async tx => {
@@ -611,6 +755,7 @@ export class AdminService {
     if (account?.role !== UserRole.COUNSELLOR) throw new BadRequestException('Only mentor accounts have an availability setting.');
     const profile = await this.prisma.counsellorProfile.findUnique({ where: { userId } });
     if (!profile) throw new NotFoundException('Mentor profile not found.');
+    if (actor.id !== userId) this.assertInScope(actor, profile, 'Mentor profile not found.');
     if (availability === CounsellorAvailability.AVAILABLE) {
       const active = await countActiveDiscussions(this.prisma, profile.id);
       if (active >= MAX_ACTIVE_DISCUSSIONS) throw new BadRequestException('This mentor already has five active discussions and cannot be marked available.');

@@ -23,7 +23,31 @@ function fakePrisma(seed: [string, string, string, boolean?][]) {
     updateMany: async ({ where, data }: { where: Where; data: Partial<Row> }) => { const hit = rows.filter((r) => matches(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length }; },
     delete: async ({ where }: { where: { id: string } }) => { rows.splice(rows.findIndex((x) => x.id === where.id), 1); return {}; },
   };
-  return { prisma: { serviceArea }, rows };
+  // Each LGA's switch (Super Admin): on when any of its LCDAs starts enabled, as the migration sets it.
+  type Switch = { state: string; lga: string; isActive: boolean };
+  const switches: Switch[] = [];
+  for (const r of rows) {
+    const sw = switches.find((x) => x.state === r.state && x.lga === r.lga);
+    if (sw) sw.isActive = sw.isActive || r.isActive; else switches.push({ state: r.state, lga: r.lga, isActive: r.isActive });
+  }
+  const swMatch = (x: Switch, w: { state?: string; lga?: string; isActive?: boolean } = {}) =>
+    (w.state === undefined || x.state === w.state) && (w.lga === undefined || x.lga === w.lga) && (w.isActive === undefined || x.isActive === w.isActive);
+  const partnerLga = {
+    findMany: async ({ where }: { where?: { state?: string; lga?: string; isActive?: boolean } }) => switches.filter((x) => swMatch(x, where)).map((x) => ({ ...x })),
+    findUnique: async ({ where }: { where: { state_lga: { state: string; lga: string } } }) => switches.find((x) => swMatch(x, where.state_lga)) ?? null,
+    count: async ({ where }: { where?: { state?: string; lga?: string } }) => switches.filter((x) => swMatch(x, where)).length,
+    upsert: async ({ where, create, update }: { where: { state_lga: { state: string; lga: string } }; create: Switch; update: Partial<Switch> }) => {
+      const found = switches.find((x) => swMatch(x, where.state_lga));
+      if (found) { Object.assign(found, update); return found; }
+      const made = { ...create, isActive: create.isActive ?? false }; switches.push(made); return made;
+    },
+    updateMany: async ({ where, data }: { where: { state: string; lga: string }; data: Partial<Switch> }) => { const hit = switches.filter((x) => swMatch(x, where)); hit.forEach((x) => Object.assign(x, data)); return { count: hit.length }; },
+    deleteMany: async ({ where }: { where: { state: string; lga: string } }) => { const before = switches.length; for (let i = switches.length - 1; i >= 0; i -= 1) if (swMatch(switches[i], where)) switches.splice(i, 1); return { count: before - switches.length }; },
+  };
+  const none = { updateMany: async () => ({ count: 0 }), count: async () => 0 };
+  const prisma: Record<string, unknown> = { serviceArea, partnerLga, user: none, counsellorProfile: none, counsellorInvitation: none, resource: none, scholarship: none, grant: none, newsPost: none, $executeRaw: async () => 0 };
+  prisma.$transaction = async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma);
+  return { prisma, rows, switches };
 }
 
 const SEED: [string, string, string, boolean?][] = [
@@ -84,13 +108,34 @@ describe('ServiceAreasService (admin changes are reflected immediately)', () => 
     await expect(service.setActive('missing', true)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('disabling a whole LGA hides it; enabling brings every LCDA back', async () => {
-    const { service } = build();
+  it('switching a whole LGA off hides it without touching its LCDAs; switching it on restores them', async () => {
+    const { service, rows } = build();
     await service.setLgaActive('Lagos', 'Alimosho', false);
     expect((await service.listActiveLgas()).map((g) => g.lga)).toEqual(['Ikeja']);
-    expect(await service.setLgaActive('Lagos', 'Ikeja', true)).toEqual({ updated: 2 });
-    expect((await service.listActiveLcdas('Lagos', 'Ikeja')).length).toBe(2);
+    expect(await service.listActiveLcdas('Lagos', 'Alimosho')).toEqual([]);
+    await expect(service.resolveActiveArea('Lagos', 'Alimosho', 'Ayobo-Ipaja LCDA')).rejects.toBeInstanceOf(BadRequestException);
+    expect(rows.filter((r) => r.lga === 'Alimosho').every((r) => r.isActive)).toBe(true);
+    // An LCDA enabled inside a switched-off LGA still can't be chosen.
+    await service.setActive(rows[0].id, true);
+    expect(await service.listActiveLcdas('Lagos', 'Alimosho')).toEqual([]);
+    expect(await service.setLgaActive('Lagos', 'Alimosho', true)).toEqual({ updated: 2 });
+    expect((await service.listActiveLcdas('Lagos', 'Alimosho')).length).toBe(2);
     await expect(service.setLgaActive('Lagos', 'Nowhere', true)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('switching on an LGA whose LCDAs are all disabled enables them all', async () => {
+    const { service } = build();
+    expect(await service.listActiveLcdas('Lagos', 'Apapa')).toEqual([]);
+    await service.setLgaActive('Lagos', 'Apapa', true);
+    expect((await service.listActiveLcdas('Lagos', 'Apapa')).map((a) => a.lcda)).toEqual(['Apapa Iganmu LCDA']);
+  });
+
+  it('the admin list shows each LCDA with its LGA switch, and can be limited to one LGA', async () => {
+    const { service } = build();
+    await service.setLgaActive('Lagos', 'Alimosho', false);
+    const ikeja = await service.listAll({ state: 'Lagos', lga: 'Ikeja' });
+    expect(ikeja.map((r) => [r.lcda, r.lgaActive])).toEqual([['Ojodu LCDA', true], ['Onigbongbo LCDA', true]]);
+    expect((await service.listAll()).filter((r) => r.lga === 'Alimosho').every((r) => r.lgaActive === false)).toBe(true);
   });
 
   it('editing moves an LCDA and blocks collisions', async () => {
@@ -106,6 +151,7 @@ describe('ServiceAreasService (admin changes are reflected immediately)', () => 
   it('renames an LGA for all its LCDAs and refuses to merge into an existing LGA', async () => {
     const { service } = build();
     expect(await service.renameLga('Lagos', 'Alimosho', 'Alimosho North')).toEqual({ updated: 2 });
+    expect(await service.lgaExists('Lagos', 'Alimosho North')).toBe(true);
     expect((await service.listActiveLgas()).map((g) => g.lga)).toEqual(['Alimosho North', 'Ikeja']);
     await expect(service.renameLga('Lagos', 'Ikeja', 'alimosho north')).rejects.toBeInstanceOf(ConflictException);
     await expect(service.renameLga('Lagos', 'Nowhere', 'Anything')).rejects.toBeInstanceOf(NotFoundException);

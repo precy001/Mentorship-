@@ -123,6 +123,7 @@ export class AuthService {
       expiresIn: ACCESS_TOKEN_SECONDS,
       user: {
         id: user.id, email: user.email, role: user.role, status: user.status, displayName: user.displayName, welcomeSeenAt: user.welcomeSeenAt,
+        adminState: user.adminState, adminLga: user.adminLga,
         profile: user.profile ? {
           avatarUrl: user.profile.avatarUrl,
           phoneNumber: user.profile.phoneNumber,
@@ -268,6 +269,8 @@ export class AuthService {
       where: { id: userId },
       select: {
         id: true, email: true, role: true, status: true, displayName: true, emailVerifiedAt: true, welcomeSeenAt: true,
+        adminState: true, adminLga: true,
+        counsellorProfile: { select: { state: true, lga: true } },
         profile: { select: {
           avatarUrl: true,
           phoneNumber: true,

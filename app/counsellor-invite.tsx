@@ -8,6 +8,7 @@ import { colors } from "@/src/lib/theme";
 import { useApp } from "@/src/context/AppContext";
 import { apiAcceptCounsellorInvitation, apiMe } from "@/src/lib/api";
 import { leaveScreen } from "@/src/lib/routes";
+import { useTheme } from "@/src/context/ThemeContext";
 
 const POINTS: { icon: React.ComponentProps<typeof Ionicons>["name"]; text: string }[] = [
   { icon: "log-in-outline", text: "Sign in (or create an account) before accepting. An emailed invitation must be accepted with the email address it was sent to." },
@@ -16,6 +17,7 @@ const POINTS: { icon: React.ComponentProps<typeof Ionicons>["name"]; text: strin
 ];
 
 export default function CounsellorInvite() {
+  useTheme();
   const { token } = useLocalSearchParams<{ token?: string }>();
   const app = useApp();
   const [working, setWorking] = useState(false);

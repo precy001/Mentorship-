@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Pill } from "@/src/components/UI";
 import { SmartImage } from "@/src/components/Forms";
-import { colors } from "@/src/lib/theme";
+import { colors, themed } from "@/src/lib/theme";
 import { daysUntil, formatDisplayDate } from "@/src/lib/validation";
 import { resourceArt, scholarshipArt } from "@/src/lib/contentArt";
 
@@ -11,18 +11,19 @@ export type ResourceItem = { id: string; title: string; category: string; readTi
 export type ScholarshipItem = { id: string; title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null };
 export type GrantItem = { id: string; title: string; provider: string; amount: string | null; deadline: string | null; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null };
 
-const cardStyle = {
+// Read through themed() so the card follows light/dark mode.
+const cardStyle = themed(() => ({
   backgroundColor: colors.surface,
   borderRadius: 22,
   borderWidth: 1,
-  borderColor: "#E8EDF4",
+  borderColor: colors.cardBorder,
   overflow: "hidden" as const,
   shadowColor: "#172554",
   shadowOffset: { width: 0, height: 6 },
   shadowOpacity: 0.055,
   shadowRadius: 16,
   elevation: 2,
-};
+}));
 
 function SaveButton({ saved, onPress, label }: { saved: boolean; onPress: () => void; label: string }) {
   return (

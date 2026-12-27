@@ -6,6 +6,9 @@ import { AdminService } from '../src/admin/admin.service';
 import { GrantDto, ResourceDto, ScholarshipDto } from '../src/admin/admin.dto';
 import { DEFAULT_AUDIENCE } from '../src/content/content.constants';
 
+const SUPER = { id: 'admin-1', email: 'super@example.com', role: 'SUPER_ADMIN', status: 'ACTIVE' } as never;
+
+
 const messages = <T extends object>(cls: new () => T, payload: Record<string, unknown>) =>
   validateSync(plainToInstance(cls, payload)).flatMap((error) => Object.values(error.constraints ?? {}));
 
@@ -67,9 +70,9 @@ describe('audience fields on content DTOs', () => {
 describe('AdminService audience defaults', () => {
   it('targets resources at everyone, scholarships at students and grants at working members by default', async () => {
     const { service, prisma } = build();
-    await service.createResource('a', { title: 'R', category: 'Career', description: 'D' });
-    await service.createScholarship('a', { title: 'S', provider: 'P', level: 'Undergraduate', deadline: future, eligibility: 'E', description: 'D' });
-    await service.createGrant('a', grant);
+    await service.createResource(SUPER, { title: 'R', category: 'Career', description: 'D' });
+    await service.createScholarship(SUPER, { title: 'S', provider: 'P', level: 'Undergraduate', deadline: future, eligibility: 'E', description: 'D' });
+    await service.createGrant(SUPER, grant);
     expect(prisma.resource.create.mock.calls[0][0].data).toMatchObject(DEFAULT_AUDIENCE.resource);
     expect(prisma.scholarship.create.mock.calls[0][0].data).toMatchObject({ audienceCategories: ['education-learning'], audienceSubcategories: [] });
     expect(prisma.grant.create.mock.calls[0][0].data).toMatchObject({ audienceCategories: ['work-career'], audienceSubcategories: [], deadline: null, amount: null, applyUrl: null });
@@ -79,29 +82,29 @@ describe('AdminService audience defaults', () => {
 
   it('stores a chosen audience after checking the slugs exist', async () => {
     const { service, prisma } = build();
-    await service.createGrant('a', { ...grant, audienceCategories: [' work-career ', 'work-career'], audienceSubcategories: ['artisan-skilled-tradesperson'] });
+    await service.createGrant(SUPER, { ...grant, audienceCategories: [' work-career ', 'work-career'], audienceSubcategories: ['artisan-skilled-tradesperson'] });
     expect(prisma.grant.create.mock.calls[0][0].data).toMatchObject({ audienceCategories: ['work-career'], audienceSubcategories: ['artisan-skilled-tradesperson'] });
   });
 
   it('allows "everyone" (both lists empty) for any content type', async () => {
     const { service, prisma } = build();
-    await service.createGrant('a', { ...grant, audienceCategories: [], audienceSubcategories: [] });
+    await service.createGrant(SUPER, { ...grant, audienceCategories: [], audienceSubcategories: [] });
     expect(prisma.grant.create.mock.calls[0][0].data).toMatchObject({ audienceCategories: [], audienceSubcategories: [] });
   });
 
   it('rejects unknown groups', async () => {
     const { service, prisma } = build();
-    await expect(service.createGrant('a', { ...grant, audienceCategories: ['made-up'] })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.createResource('a', { title: 'R', category: 'Career', description: 'D', audienceSubcategories: ['nope'] })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createGrant(SUPER, { ...grant, audienceCategories: ['made-up'] })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createResource(SUPER, { title: 'R', category: 'Career', description: 'D', audienceSubcategories: ['nope'] })).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.grant.create).not.toHaveBeenCalled();
   });
 
   it('leaves the audience unchanged on update when it is not sent', async () => {
     const { service, prisma } = build();
     prisma.resource.findUnique.mockResolvedValue({ id: 'r1', imageUrl: null });
-    await service.updateResource('a', 'r1', { title: 'R', category: 'Career', description: 'D' });
+    await service.updateResource(SUPER, 'r1', { title: 'R', category: 'Career', description: 'D' });
     expect('audienceCategories' in prisma.resource.update.mock.calls[0][0].data).toBe(false);
-    await service.updateResource('a', 'r1', { title: 'R', category: 'Career', description: 'D', audienceCategories: ['education-learning'], audienceSubcategories: [] });
+    await service.updateResource(SUPER, 'r1', { title: 'R', category: 'Career', description: 'D', audienceCategories: ['education-learning'], audienceSubcategories: [] });
     expect(prisma.resource.update.mock.calls[1][0].data).toMatchObject({ audienceCategories: ['education-learning'], audienceSubcategories: [] });
   });
 });
@@ -109,24 +112,24 @@ describe('AdminService audience defaults', () => {
 describe('AdminService grants', () => {
   it('accepts an open-all-year grant and rejects a past deadline', async () => {
     const { service, prisma } = build();
-    await service.createGrant('a', { ...grant, deadline: null });
+    await service.createGrant(SUPER, { ...grant, deadline: null });
     expect(prisma.grant.create.mock.calls[0][0].data.deadline).toBeNull();
-    await expect(service.createGrant('a', { ...grant, deadline: past })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createGrant(SUPER, { ...grant, deadline: past })).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('keeps an already-passed deadline when only other details change, and allows clearing it', async () => {
     const { service, prisma } = build();
     prisma.grant.findUnique.mockResolvedValue({ id: 'g1', deadline: new Date(past), imageUrl: null });
-    await service.updateGrant('a', 'g1', { ...grant, deadline: past });
+    await service.updateGrant(SUPER, 'g1', { ...grant, deadline: past });
     expect((prisma.grant.update.mock.calls[0][0].data.deadline as Date).toISOString()).toBe(past);
-    await service.updateGrant('a', 'g1', { ...grant, deadline: null, applyUrl: '' });
+    await service.updateGrant(SUPER, 'g1', { ...grant, deadline: null, applyUrl: '' });
     expect(prisma.grant.update.mock.calls[1][0].data).toMatchObject({ deadline: null, applyUrl: null });
   });
 
   it('reports a missing grant', async () => {
     const { service, prisma } = build();
     prisma.grant.findUnique.mockResolvedValue(null);
-    await expect(service.updateGrant('a', 'missing', grant)).rejects.toBeInstanceOf(NotFoundException);
-    await expect(service.deleteGrant('a', 'missing')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.updateGrant(SUPER, 'missing', grant)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.deleteGrant(SUPER, 'missing')).rejects.toBeInstanceOf(NotFoundException);
   });
 });

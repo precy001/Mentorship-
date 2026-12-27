@@ -3,6 +3,7 @@ import { AppointmentStatus, DiscussionStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { createNotification } from '../notifications/notifications.service';
+import { adminScope, scopedMemberWhere } from '../common/admin-scope';
 @Injectable()
 export class RatingsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -29,8 +30,9 @@ export class RatingsService {
     }
   }
   listMine(userId: string) { return this.prisma.counsellorRating.findMany({ where: { authorId: userId }, select: { id: true, discussionId: true, appointmentId: true, score: true, moderationStatus: true, createdAt: true } }); }
-  listPending() {
-    return this.prisma.counsellorRating.findMany({ where: { moderationStatus: 'PENDING' }, orderBy: { createdAt: 'asc' }, include: {
+  /** Ratings to review: the Super Admin sees all; an LGA admin sees those written by members of their LGA. */
+  listPending(actor: AuthenticatedUser) {
+    return this.prisma.counsellorRating.findMany({ where: { moderationStatus: 'PENDING', author: scopedMemberWhere(adminScope(actor)) }, orderBy: { createdAt: 'asc' }, include: {
       author: { select: { id: true, displayName: true, email: true } },
       counsellor: { include: { user: { select: { id: true, displayName: true, email: true } } } },
       discussion: { select: { id: true, title: true } }, appointment: { select: { id: true, startsAt: true } },
@@ -38,7 +40,8 @@ export class RatingsService {
   }
   async moderate(actor: AuthenticatedUser, id: string, status: 'APPROVED' | 'REJECTED') {
     if (actor.role !== UserRole.ADMIN && actor.role !== UserRole.SUPER_ADMIN) throw new ForbiddenException('Administrator access is required.');
-    const rating = await this.prisma.counsellorRating.findUnique({ where: { id } });
+    const scope = adminScope(actor);
+    const rating = await this.prisma.counsellorRating.findFirst({ where: { id, author: scopedMemberWhere(scope) } });
     if (!rating) throw new NotFoundException('Rating not found.');
     // Status, aggregate, audit entry and notification commit together so the displayed average can never disagree with the approved ratings.
     return this.prisma.$transaction(async tx => {

@@ -88,9 +88,13 @@ model User {
   referrals          User[]        @relation("Referrals")
   menteeFeedback     MenteeFeedback[] @relation("MenteeFeedbackMember")
 
+  /// The LGA an Admin manages (with its state). Only for role ADMIN; the Super Admin manages every LGA.
+  adminState         String?       @db.VarChar(100)
+  adminLga           String?       @db.VarChar(120)
   @@index([role, status])
   @@index([createdAt])
   @@index([referredById])
+  @@index([adminState, adminLga])
 }
 
 model UserProfile {
@@ -185,7 +189,11 @@ model CounsellorProfile {
   ratings      CounsellorRating[]
   menteeFeedback MenteeFeedback[]
 
+  /// The LGA this mentor belongs to. Members are matched with mentors from their own LGA.
+  state         String?  @db.VarChar(100)
+  lga           String?  @db.VarChar(120)
   @@index([availability, ratingCount])
+  @@index([state, lga])
 }
 
 model CounsellorTopicAssignment {
@@ -381,6 +389,9 @@ model CounsellorInvitation {
   approvedById String?
   declinedAt  DateTime?
   createdAt   DateTime @default(now())
+  /// The LGA the new mentor will belong to.
+  state       String?  @db.VarChar(100)
+  lga         String?  @db.VarChar(120)
   @@index([email, acceptedAt, expiresAt])
   @@index([requiresApproval, acceptedAt, approvedAt, declinedAt], map: "CounsellorInvitation_pending_requests_idx")
   @@index([invitedById, createdAt])
@@ -402,7 +413,11 @@ model Resource {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// The LGA this belongs to (with its state). Empty means every LGA.
+  state       String?  @db.VarChar(100)
+  lga         String?  @db.VarChar(120)
   @@index([isActive, createdAt])
+  @@index([state, lga])
 }
 
 model Scholarship {
@@ -422,7 +437,11 @@ model Scholarship {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// The LGA this belongs to (with its state). Empty means every LGA.
+  state       String?  @db.VarChar(100)
+  lga         String?  @db.VarChar(120)
   @@index([isActive, deadline])
+  @@index([state, lga])
 }
 
 /// Grants for working members (business owners, artisans, freelancers, job seekers…).
@@ -443,7 +462,11 @@ model Grant {
   isActive    Boolean   @default(true)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  /// The LGA this belongs to (with its state). Empty means every LGA.
+  state       String?  @db.VarChar(100)
+  lga         String?  @db.VarChar(120)
   @@index([isActive, deadline])
+  @@index([state, lga])
 }
 
 model ServiceArea {
@@ -476,7 +499,11 @@ model NewsPost {
   updatedAt   DateTime  @updatedAt
   author      User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
 
+  /// The LGA this belongs to (with its state). Empty means every LGA.
+  state       String?  @db.VarChar(100)
+  lga         String?  @db.VarChar(120)
   @@index([isPublished, pinned, publishedAt])
+  @@index([state, lga])
 }
 
 /// A mentor's feedback on a mentee after a session they attended (a completed appointment or discussion).
@@ -502,4 +529,17 @@ model MenteeFeedback {
   @@index([counsellorId, createdAt])
   @@index([memberId, createdAt])
   @@index([followUp, createdAt])
+}
+
+/// The on/off switch for a whole LGA, kept by the Super Admin. Sign-up shows an LCDA only when both its LGA and the
+/// LCDA itself are enabled, so an LGA admin managing LCDAs can't reopen an LGA the Super Admin has switched off.
+model PartnerLga {
+  id        String   @id @default(cuid())
+  state     String   @db.VarChar(100)
+  lga       String   @db.VarChar(120)
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([state, lga])
 }

@@ -3,8 +3,12 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { CONTENT_IMAGE_FOLDER } from '../content/content.constants';
+import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { adminScope, sameArea, scopedAreaWhere, visibleContentWhere, type Area } from '../common/admin-scope';
+import { viewerArea } from '../common/viewer-area';
+import { ServiceAreasService } from '../service-areas/service-areas.service';
 
-export type NewsInput = { title: string; body: string; imageUrl?: string | null; linkUrl?: string | null; pinned?: boolean; isPublished?: boolean };
+export type NewsInput = { title: string; body: string; imageUrl?: string | null; linkUrl?: string | null; pinned?: boolean; isPublished?: boolean; state?: string | null; lga?: string | null };
 
 /** What everyone sees. The author is not exposed: posts are from "the Mentorship+ team". */
 const PUBLIC_FIELDS = { id: true, title: true, body: true, imageUrl: true, linkUrl: true, pinned: true, publishedAt: true, updatedAt: true } satisfies Prisma.NewsPostSelect;
@@ -24,12 +28,37 @@ export class NewsService {
   /** Pinning is for the one or two things everyone must see; more than this and nothing stands out. */
   static readonly MAX_PINNED = 3;
 
-  constructor(private readonly prisma: PrismaService, private readonly storage: StorageService) {}
+  constructor(private readonly prisma: PrismaService, private readonly storage: StorageService, private readonly serviceAreas: ServiceAreasService) {}
 
-  async feed(query: { limit?: number; cursor?: string }) {
+  /** Posts this person may read: every-LGA posts plus their own LGA's (the Super Admin reads all). */
+  private async visibleTo(user: AuthenticatedUser | undefined): Promise<Prisma.NewsPostWhereInput> {
+    const area = await viewerArea(this.prisma, user);
+    return area === 'all' ? {} : visibleContentWhere(area);
+  }
+
+  /** An LGA admin's posts are for their LGA. The Super Admin picks one LGA or every LGA (undefined = unchanged). */
+  private async postArea(actor: AuthenticatedUser, input: NewsInput, updating = false): Promise<{ state: string | null; lga: string | null } | undefined> {
+    const scope = adminScope(actor);
+    if (!scope.all) return updating ? undefined : { ...scope.area };
+    if (input.lga === undefined && input.state === undefined) return updating ? undefined : { state: null, lga: null };
+    const lga = (input.lga ?? '').trim();
+    const state = (input.state ?? '').trim();
+    if (!lga) return { state: null, lga: null };
+    if (!state || !(await this.serviceAreas.lgaExists(state, lga))) throw new BadRequestException('Choose an LGA from the list, or leave it as every LGA.');
+    return { state, lga };
+  }
+
+  private async scopedPost(actor: AuthenticatedUser, id: string) {
+    const existing = await this.prisma.newsPost.findUnique({ where: { id } });
+    const scope = adminScope(actor);
+    if (!existing || (!scope.all && !sameArea(existing, scope.area))) throw new NotFoundException('Update not found.');
+    return existing;
+  }
+
+  async feed(query: { limit?: number; cursor?: string }, user?: AuthenticatedUser) {
     const take = query.limit ?? NewsService.DEFAULT_PAGE;
     const rows = await this.prisma.newsPost.findMany({
-      where: { isPublished: true },
+      where: { isPublished: true, ...(await this.visibleTo(user)) },
       orderBy: FEED_ORDER,
       take: take + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
@@ -39,48 +68,52 @@ export class NewsService {
     return { items, nextCursor: rows.length > take ? items[items.length - 1].id : null };
   }
 
-  async getPublished(id: string) {
-    const post = await this.prisma.newsPost.findFirst({ where: { id, isPublished: true }, select: PUBLIC_FIELDS });
+  async getPublished(id: string, user?: AuthenticatedUser) {
+    const post = await this.prisma.newsPost.findFirst({ where: { id, isPublished: true, ...(await this.visibleTo(user)) }, select: PUBLIC_FIELDS });
     if (!post) throw new NotFoundException('This update is no longer available.');
     return post;
   }
 
   /** Admin list: drafts included, newest edits first. */
-  listAll() {
-    return this.prisma.newsPost.findMany({ orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }], include: { author: { select: { id: true, displayName: true } } } });
+  listAll(actor: AuthenticatedUser) {
+    return this.prisma.newsPost.findMany({ where: scopedAreaWhere(adminScope(actor)), orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }], include: { author: { select: { id: true, displayName: true } } } });
   }
 
-  async create(actorId: string, input: NewsInput) {
+  async create(actor: AuthenticatedUser, input: NewsInput) {
+    const actorId = actor.id;
+    const area = (await this.postArea(actor, input))!;
     const isPublished = input.isPublished ?? true;
     const pinned = input.pinned ?? false;
-    if (pinned && isPublished) await this.assertPinSlot();
+    if (pinned && isPublished) await this.assertPinSlot(area);
     const post = await this.prisma.newsPost.create({ data: {
       title: input.title.trim(), body: input.body.trim(),
       imageUrl: this.managedImageUrl(input.imageUrl), linkUrl: this.link(input.linkUrl),
-      pinned, isPublished, publishedAt: isPublished ? new Date() : null, authorId: actorId,
+      pinned, isPublished, publishedAt: isPublished ? new Date() : null, authorId: actorId, ...area,
     } });
     await this.audit(actorId, 'NEWS_CREATED', post.id, { isPublished, pinned });
     return post;
   }
 
-  async update(actorId: string, id: string, input: NewsInput) {
-    const existing = await this.prisma.newsPost.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Update not found.');
+  async update(actor: AuthenticatedUser, id: string, input: NewsInput) {
+    const actorId = actor.id;
+    const existing = await this.scopedPost(actor, id);
     const imageUrl = input.imageUrl === undefined ? undefined : this.managedImageUrl(input.imageUrl);
-    const flags = await this.resolveFlags(existing, input);
+    const area = await this.postArea(actor, input, true);
+    const flags = await this.resolveFlags({ ...existing, ...(area ?? {}) }, input);
     const post = await this.prisma.newsPost.update({ where: { id }, data: {
       title: input.title.trim(), body: input.body.trim(), linkUrl: this.link(input.linkUrl),
       ...(imageUrl !== undefined ? { imageUrl } : {}),
       ...flags,
+      ...(area ?? {}),
     } });
     await this.audit(actorId, 'NEWS_UPDATED', id);
     if (imageUrl !== undefined && existing.imageUrl && existing.imageUrl !== imageUrl) void this.storage.deleteByUrl(existing.imageUrl);
     return post;
   }
 
-  async setFlags(actorId: string, id: string, input: { pinned?: boolean; isPublished?: boolean }) {
-    const existing = await this.prisma.newsPost.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Update not found.');
+  async setFlags(actor: AuthenticatedUser, id: string, input: { pinned?: boolean; isPublished?: boolean }) {
+    const actorId = actor.id;
+    const existing = await this.scopedPost(actor, id);
     const flags = await this.resolveFlags(existing, input);
     const post = await this.prisma.newsPost.update({ where: { id }, data: flags });
     if (input.isPublished !== undefined && input.isPublished !== existing.isPublished) await this.audit(actorId, input.isPublished ? 'NEWS_PUBLISHED' : 'NEWS_UNPUBLISHED', id);
@@ -88,9 +121,9 @@ export class NewsService {
     return post;
   }
 
-  async remove(actorId: string, id: string) {
-    const existing = await this.prisma.newsPost.findUnique({ where: { id }, select: { id: true, imageUrl: true, title: true } });
-    if (!existing) throw new NotFoundException('Update not found.');
+  async remove(actor: AuthenticatedUser, id: string) {
+    const actorId = actor.id;
+    const existing = await this.scopedPost(actor, id);
     await this.prisma.newsPost.delete({ where: { id } });
     await this.audit(actorId, 'NEWS_DELETED', id, { title: existing.title });
     void this.storage.deleteByUrl(existing.imageUrl);
@@ -101,15 +134,16 @@ export class NewsService {
    * Publishing for the first time stamps `publishedAt` (the feed order and the "new" dot use it). Unpublishing and
    * publishing again keeps the original date, so fixing a typo does not push an old post back to the top.
    */
-  private async resolveFlags(existing: { id: string; pinned: boolean; isPublished: boolean; publishedAt: Date | null }, input: { pinned?: boolean; isPublished?: boolean }) {
+  private async resolveFlags(existing: { id: string; pinned: boolean; isPublished: boolean; publishedAt: Date | null; state: string | null; lga: string | null }, input: { pinned?: boolean; isPublished?: boolean }) {
     const isPublished = input.isPublished ?? existing.isPublished;
     const pinned = input.pinned ?? existing.pinned;
-    if (pinned && isPublished && !(existing.pinned && existing.isPublished)) await this.assertPinSlot(existing.id);
+    if (pinned && isPublished && !(existing.pinned && existing.isPublished)) await this.assertPinSlot(existing, existing.id);
     return { isPublished, pinned, ...(isPublished && !existing.publishedAt ? { publishedAt: new Date() } : {}) };
   }
 
-  private async assertPinSlot(exceptId?: string) {
-    const pinned = await this.prisma.newsPost.count({ where: { pinned: true, isPublished: true, ...(exceptId ? { id: { not: exceptId } } : {}) } });
+  /** Pin slots are counted per audience: every-LGA posts together, and each LGA's posts together. */
+  private async assertPinSlot(area: { state: string | null; lga: string | null } | Area, exceptId?: string) {
+    const pinned = await this.prisma.newsPost.count({ where: { pinned: true, isPublished: true, state: area.state, lga: area.lga, ...(exceptId ? { id: { not: exceptId } } : {}) } });
     if (pinned >= NewsService.MAX_PINNED) throw new BadRequestException(`Up to ${NewsService.MAX_PINNED} updates can be pinned. Unpin one first.`);
   }
 

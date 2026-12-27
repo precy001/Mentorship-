@@ -44,7 +44,7 @@ function build() {
 }
 
 const counsellor = { id: 'c-1', email: 'c@example.com', role: 'COUNSELLOR', status: 'ACTIVE' } as never;
-const admin = { id: 'admin-1', email: 'a@example.com', role: 'ADMIN', status: 'ACTIVE' } as never;
+const admin = { id: 'admin-1', email: 'a@example.com', role: 'ADMIN', status: 'ACTIVE', adminState: 'Lagos', adminLga: 'Ikorodu' } as never;
 const member = { id: 'member-1', email: 'new@example.com', role: 'MEMBER', status: 'ACTIVE' } as never;
 
 describe('WhatsApp counsellor invitations', () => {
@@ -111,7 +111,7 @@ describe('WhatsApp counsellor invitations', () => {
 
   it('approval grants the counsellor role with the invitation topics', async () => {
     const { service, prisma, tx } = build();
-    prisma.counsellorInvitation.findUnique.mockResolvedValue({ id: 'inv-1', requiresApproval: true, acceptedAt: new Date(), acceptedById: 'member-1', approvedAt: null, declinedAt: null, invitedById: 'c-1', topicIds: ['t1', 't2'] });
+    prisma.counsellorInvitation.findUnique.mockResolvedValue({ id: 'inv-1', state: 'Lagos', lga: 'Ikorodu', requiresApproval: true, acceptedAt: new Date(), acceptedById: 'member-1', approvedAt: null, declinedAt: null, invitedById: 'c-1', topicIds: ['t1', 't2'] });
     const result = await service.approveCounsellorRequest(admin, 'inv-1');
     expect(result).toEqual({ success: true, topicsAssigned: 2 });
     expect(tx.user.update.mock.calls[0][0]).toMatchObject({ where: { id: 'member-1' }, data: { role: 'COUNSELLOR' } });
@@ -120,7 +120,7 @@ describe('WhatsApp counsellor invitations', () => {
 
   it('does not approve a request twice', async () => {
     const { service, prisma } = build();
-    prisma.counsellorInvitation.findUnique.mockResolvedValue({ id: 'inv-1', requiresApproval: true, acceptedAt: new Date(), acceptedById: 'member-1', approvedAt: new Date(), declinedAt: null, invitedById: 'c-1', topicIds: [] });
+    prisma.counsellorInvitation.findUnique.mockResolvedValue({ id: 'inv-1', state: 'Lagos', lga: 'Ikorodu', requiresApproval: true, acceptedAt: new Date(), acceptedById: 'member-1', approvedAt: new Date(), declinedAt: null, invitedById: 'c-1', topicIds: [] });
     await expect(service.approveCounsellorRequest(admin, 'inv-1')).rejects.toThrow(/already been decided/);
   });
 });

@@ -7,7 +7,8 @@ import { authorSide, fromOtherSide, isFromOtherSide, viewerSide } from '../src/d
 const member = { id: 'm-1', email: 'm@example.com', role: 'MEMBER', status: 'ACTIVE' } as never;
 const counsellor = { id: 'c-1', email: 'c@example.com', role: 'COUNSELLOR', status: 'ACTIVE' } as never;
 const otherCounsellor = { id: 'c-2', email: 'c2@example.com', role: 'COUNSELLOR', status: 'ACTIVE' } as never;
-const admin = { id: 'a-1', email: 'a@example.com', role: 'ADMIN', status: 'ACTIVE' } as never;
+const admin = { id: 'a-1', email: 'a@example.com', role: 'ADMIN', status: 'ACTIVE', adminState: 'Lagos', adminLga: 'Ikorodu' } as never;
+const otherLgaAdmin = { id: 'a-2', email: 'b@example.com', role: 'ADMIN', status: 'ACTIVE', adminState: 'Lagos', adminLga: 'Ikeja' } as never;
 const discussion = { id: 'd-1', title: 'Exams', status: 'IN_PROGRESS', creatorId: 'm-1', assignments: [{ counsellor: { userId: 'c-1' } }] };
 
 describe('conversation sides', () => {
@@ -31,6 +32,8 @@ describe('conversation sides', () => {
 function build() {
   const prisma = {
     discussion: { findUnique: jest.fn(async () => discussion), findMany: jest.fn() },
+    // The member who started the discussion signed up in Ikorodu.
+    userProfile: { findUnique: jest.fn(async () => ({ stateOfResidence: 'Lagos', profileData: { lga: 'Ikorodu' } })) },
     discussionMessage: {
       updateMany: jest.fn(async (_args: unknown) => ({ count: 2 })),
       findFirst: jest.fn(async (_args: unknown) => null as unknown),
@@ -74,6 +77,11 @@ describe('seen (read) receipts', () => {
   it('someone outside the conversation is refused', async () => {
     const { service } = build();
     await expect(service.markRead(otherCounsellor, 'd-1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('an admin from another LGA cannot open the conversation', async () => {
+    const { service } = build();
+    await expect(service.markRead(otherLgaAdmin, 'd-1')).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 

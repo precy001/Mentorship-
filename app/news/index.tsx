@@ -8,6 +8,7 @@ import { useApp } from "@/src/context/AppContext";
 import { leaveScreen } from "@/src/lib/routes";
 import { isNewPost } from "@/src/lib/newsFeed";
 import { loadMoreNews, markNewsSeen, refreshNews, useNews } from "@/src/lib/news";
+import { useTheme } from "@/src/context/ThemeContext";
 
 /**
  * News & updates from the Mentorship+ team: the same feed for members, counsellors and administrators.
@@ -15,6 +16,7 @@ import { loadMoreNews, markNewsSeen, refreshNews, useNews } from "@/src/lib/news
  * visible for this visit, so you can still tell what is new while reading.
  */
 export default function NewsScreen() {
+  useTheme();
   const app = useApp();
   const userId = app.user?.id;
   const news = useNews(userId);

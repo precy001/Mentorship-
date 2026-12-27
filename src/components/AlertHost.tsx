@@ -1,17 +1,18 @@
 import React, { useEffect, useRef } from "react";
 import { AccessibilityInfo, Animated, BackHandler, Easing, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/src/lib/theme";
+import { colors, themed } from "@/src/lib/theme";
 import { closeAlert, useCurrentAlert, type AlertTone, type AppAlertButton } from "@/src/lib/alert";
+import { useTheme } from "@/src/context/ThemeContext";
 
-const TONES: Record<AlertTone, { icon: React.ComponentProps<typeof Ionicons>["name"]; fg: string; bg: string }> = {
+const TONES: Record<AlertTone, { icon: React.ComponentProps<typeof Ionicons>["name"]; fg: string; bg: string }> = themed(() => ({
   success: { icon: "checkmark-circle", fg: colors.success, bg: colors.successBg },
   error: { icon: "alert-circle", fg: colors.error, bg: colors.errorBg },
   warning: { icon: "information-circle", fg: colors.warning, bg: colors.warningBg },
   info: { icon: "information-circle", fg: colors.primary, bg: colors.accentTint },
   confirm: { icon: "help-circle", fg: colors.primary, bg: colors.accentTint },
   danger: { icon: "warning", fg: colors.error, bg: colors.errorBg },
-};
+}));
 
 /**
  * Renders Mentorship+ dialogs (see src/lib/alert.ts) above every screen. It is a plain overlay rather than a
@@ -19,6 +20,7 @@ const TONES: Record<AlertTone, { icon: React.ComponentProps<typeof Ionicons>["na
  * Mounted once in app/_layout.tsx.
  */
 export function AlertHost() {
+  useTheme();
   const alert = useCurrentAlert();
   const fade = useRef(new Animated.Value(0)).current;
 
@@ -105,8 +107,8 @@ export function AlertHost() {
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { backgroundColor: "rgba(15,23,42,0.5)" },
+const styles = themed(() => StyleSheet.create({
+  backdrop: { backgroundColor: colors.backdrop },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
   card: {
     width: "100%",
@@ -130,4 +132,4 @@ const styles = StyleSheet.create({
   buttons: { alignSelf: "stretch", gap: 10, marginTop: 10 },
   button: { minHeight: 50, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonText: { fontSize: 15, fontWeight: "800" },
-});
+}));
