@@ -199,7 +199,8 @@ export function BackLink({ label = "Back", onPress }: { label?: string; onPress?
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={onPress ?? (() => router.back())}
+      // Opened from a link or notification there may be nothing to go back to: go to the start instead of doing nothing.
+      onPress={onPress ?? (() => (router.canGoBack() ? router.back() : router.replace("/")))}
       hitSlop={8}
       style={({ pressed }) => ({
         alignSelf: "flex-start",
@@ -605,7 +606,9 @@ export function Segmented<T extends string>({
             onPress={() => onChange(option.value)}
             style={[styles.segment, active && styles.segmentActive, disabled && { opacity: 0.55 }]}
           >
-            <Text style={{ color: active ? colors.primaryDark : colors.muted, fontWeight: active ? "800" : "700", fontSize: 14 }}>{option.label}</Text>
+            {/* Shrinks a little to fit, then wraps onto a second centred line: on narrow phones "Scholarships (12)"
+                used to wrap left-aligned and look broken. */}
+            <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: active ? colors.primaryDark : colors.muted, fontWeight: active ? "800" : "700", fontSize: 14, lineHeight: 18, textAlign: "center" }}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -1029,7 +1032,7 @@ export const styles = themed(() => StyleSheet.create({
     justifyContent: "center",
   },
   segmented: { flexDirection: "row", backgroundColor: colors.surfaceSecondary, borderRadius: radii.lg, padding: spacing.xs, gap: spacing.xs },
-  segment: { flex: 1, minHeight: 40, borderRadius: radii.md, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.sm },
+  segment: { flex: 1, minHeight: 40, borderRadius: radii.md, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.xs },
   segmentActive: { backgroundColor: colors.surface, ...shadows.card },
   listRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 72 },
   stat: {
@@ -1075,7 +1078,8 @@ export const styles = themed(() => StyleSheet.create({
     gap: spacing.md,
   },
   inputFocused: { borderColor: colors.primary, borderWidth: 1.5, backgroundColor: colors.surface },
-  inputText: { flex: 1, fontSize: type.body.fontSize, color: colors.ink, paddingVertical: spacing.md, minHeight: 48 },
+  // minWidth 0 lets the text box shrink, so a show-password button beside it stays inside the field on narrow phones.
+  inputText: { flex: 1, minWidth: 0, fontSize: type.body.fontSize, color: colors.ink, paddingVertical: spacing.md, minHeight: 48 },
   multilineText: { minHeight: 104, textAlignVertical: "top" },
   inputError: { borderColor: colors.error, backgroundColor: colors.errorInputBg },
   inputDisabled: { opacity: 0.6 },

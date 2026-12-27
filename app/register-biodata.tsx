@@ -58,6 +58,8 @@ export default function RegisterBiodata() {
   const today = toDateString(new Date());
   const now = new Date();
   const eighteenYearsAgo = toDateString(new Date(now.getFullYear() - 18, now.getMonth(), 1));
+  // Mentorship+ is for people aged 18 or older (Terms, section on eligibility), and the Terms box says so.
+  const adultCutoff = toDateString(new Date(now.getFullYear() - 18, now.getMonth(), now.getDate()));
   const clearError = (key: keyof Errors) => setErrors(current => (current[key] ? { ...current, [key]: undefined } : current));
 
   const finish = async () => {
@@ -71,6 +73,7 @@ export default function RegisterBiodata() {
     const birthDate = dob ? parseDateString(dob) : null;
     if (!dob) fail("dob", "Select your date of birth", "Choose your date of birth from the calendar.", "Choose your date of birth.");
     else if (!birthDate || dob > today) fail("dob", "Check your date of birth", "Choose a valid date that is not in the future.", "Choose a valid date that is not in the future.");
+    else if (dob > adultCutoff) fail("dob", "Mentorship+ is for adults", "Mentorship+ is for people aged 18 or older.", "You must be at least 18 to register.");
     if (!/^\d{11}$/.test(nin)) fail("nin", "Check your NIN", "Enter your 11-digit National Identification Number (NIN).", "Enter your 11-digit NIN.");
     if (!categoryId) fail("category", "Choose your account type", "Select a category and the subcategory that best describes you.", "Select the category that best describes you.");
     else if (!subcategoryId) fail("subcategory", "Choose your account type", "Select a category and the subcategory that best describes you.", "Select a subcategory.");
@@ -133,7 +136,7 @@ export default function RegisterBiodata() {
       <Field label="Full name" icon="person-outline" value={name} onChangeText={v => { setName(v); clearError("name"); }} placeholder="e.g. Ada Okafor" autoCapitalize="words" autoComplete="name" textContentType="name" returnKeyType="next" required error={errors.name} editable={!busy} />
       <Field label="Email address" icon="mail-outline" value={email} onChangeText={v => { setEmail(v); clearError("email"); }} placeholder="name@example.com" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" returnKeyType="next" required error={errors.email} editable={!busy} />
       <Field label="WhatsApp number" icon="logo-whatsapp" value={whatsapp} onChangeText={v => { setWhatsapp(v); clearError("whatsapp"); }} placeholder="+234 801 234 5678" keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" required error={errors.whatsapp} editable={!busy} />
-      <DatePickerField label="Date of birth" value={dob} onChange={v => { setDob(v); clearError("dob"); }} minDate={`${now.getFullYear() - 100}-01-01`} maxDate={today} defaultView={eighteenYearsAgo} descendingYears placeholder="Select date of birth" required error={errors.dob} disabled={busy} />
+      <DatePickerField label="Date of birth" value={dob} onChange={v => { setDob(v); clearError("dob"); }} minDate={`${now.getFullYear() - 100}-01-01`} maxDate={adultCutoff} defaultView={eighteenYearsAgo} descendingYears placeholder="Select date of birth" required error={errors.dob} disabled={busy} />
       <Field label="National Identification Number (NIN)" icon="card-outline" value={nin} onChangeText={v => { setNin(v.replace(/\D/g, "").slice(0, 11)); clearError("nin"); }} placeholder="11-digit NIN" keyboardType="number-pad" maxLength={11} required helper="Your 11-digit NIN. It stays private to your account." error={errors.nin} editable={!busy} />
       <Field label="School / institution" icon="school-outline" value={school} onChangeText={setSchool} placeholder="Where you study or studied" autoCapitalize="words" optional editable={!busy} />
       <Field label="Referral code" icon="gift-outline" value={referral} onChangeText={v => { setReferral(normalizeReferral(v)); clearError("referral"); }} placeholder="e.g. K7PQ4ZMB" autoCapitalize="characters" autoCorrect={false} maxLength={8} optional helper="If a friend invited you, enter their code." error={errors.referral} editable={!busy} />

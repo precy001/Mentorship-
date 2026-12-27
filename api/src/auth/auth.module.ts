@@ -9,6 +9,7 @@ import { MailModule } from '../mail/mail.module';
 import { ServiceAreasModule } from '../service-areas/service-areas.module';
 import { ReferralsService } from '../referrals/referrals.service';
 import { VerifyEmailPageController } from './verify-email-page.controller';
+import { ResetPasswordPageController } from './reset-password-page.controller';
 
 @Module({
   imports: [
@@ -22,7 +23,7 @@ import { VerifyEmailPageController } from './verify-email-page.controller';
       }),
     }),
   ],
-  controllers: [AuthController, VerifyEmailPageController],
+  controllers: [AuthController, VerifyEmailPageController, ResetPasswordPageController],
   // ReferralsService lives here (not in ReferralsModule) because sign-up needs it and ReferralsModule needs the guards.
   providers: [AuthService, JwtAuthGuard, RolesGuard, ReferralsService],
   exports: [AuthService, JwtAuthGuard, RolesGuard, JwtModule, ReferralsService],

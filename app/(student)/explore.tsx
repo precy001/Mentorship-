@@ -74,7 +74,7 @@ export default function Explore() {
       <BackLink onPress={backToHome} />
       <Heading title="Explore your possibilities" subtitle={group ? `Resources and opportunities for ${group.toLowerCase()}, published by Mentorship+.` : "Resources and opportunities published by Mentorship+."} />
 
-      <SearchField value={query} onChangeText={setQuery} placeholder="Search resources, scholarships, grants…" accessibilityLabel="Search resources, scholarships and grants" />
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search by title or keyword" accessibilityLabel="Search resources, scholarships and grants" />
 
       <Segmented
         value={tab}

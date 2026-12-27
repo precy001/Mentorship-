@@ -3,7 +3,7 @@ import { CounsellorAvailability, DiscussionStatus, UserRole, Prisma } from '@pri
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { assignWaitingDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember, syncCounsellorWorkload } from './assignment.util';
-import { memberArea } from '../common/admin-scope';
+import { adminScope, memberArea, scopedMemberWhere } from '../common/admin-scope';
 import { adminCanSeeMember } from '../common/viewer-area';
 import { fromOtherSide, isFromOtherSide, viewerSide } from './receipts';
 
@@ -92,11 +92,13 @@ export class DiscussionsService {
 
   /** The discussions this person takes part in (all of them for administrators), with how many messages they haven't seen. */
   async list(user: AuthenticatedUser) {
+    // Administrators see only the discussions of members in their own LGA (every LGA for the Super Admin); this
+    // used to list every discussion in every LGA. Opening one was already limited the same way (assertAccess).
     const where: Prisma.DiscussionWhereInput = user.role === UserRole.MEMBER
       ? { creatorId: user.id }
       : user.role === UserRole.COUNSELLOR
         ? { assignments: { some: { releasedAt: null, counsellor: { userId: user.id } } } }
-        : {};
+        : { creator: scopedMemberWhere(adminScope(user)) };
     const discussions = await this.prisma.discussion.findMany({ where, orderBy: { updatedAt: 'desc' }, include: {
       topic: { select: { id: true, name: true } }, creator: { select: { id: true, displayName: true } },
       assignments: { where: { releasedAt: null }, include: { counsellor: { include: { user: { select: { id: true, displayName: true } } } } } },
@@ -221,7 +223,10 @@ export class DiscussionsService {
         data: { discussionId: id, authorId: user.id, body: body.trim(), clientId: clientId ?? null },
         include: { author: AUTHOR },
       });
-      if (user.role === UserRole.COUNSELLOR && discussion.status === DiscussionStatus.ASSIGNED) {
+      // A mentor's first reply starts the conversation; a member's reply to "Waiting for member" resumes it.
+      const resumes = (user.role === UserRole.COUNSELLOR && discussion.status === DiscussionStatus.ASSIGNED)
+        || (user.id === discussion.creatorId && discussion.status === DiscussionStatus.WAITING_FOR_MEMBER);
+      if (resumes) {
         await tx.discussion.update({ where: { id }, data: { status: DiscussionStatus.IN_PROGRESS } });
       } else {
         await tx.discussion.update({ where: { id }, data: { updatedAt: new Date() } });

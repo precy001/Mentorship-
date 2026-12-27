@@ -10,11 +10,18 @@
     "backgroundColor": "#FFFFFF",
     "plugins": [
       "expo-router",
-      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to open your photos so you can choose a profile picture or an image for a post.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow $(PRODUCT_NAME) to use your microphone.",
+          "microphonePermission": false,
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
@@ -32,8 +39,10 @@
         "monochromeImage": "./assets/brand/adaptive-monochrome.png",
         "backgroundColor": "#2133FF"
       },
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
+      "permissions": [],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
       ]
     },
     "ios": {

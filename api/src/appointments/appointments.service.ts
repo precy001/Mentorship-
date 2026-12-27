@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { createNotification } from '../notifications/notifications.service';
 import { ACTIVE_DISCUSSION_STATUSES, MAX_ACTIVE_DISCUSSIONS } from '../discussions/assignment.util';
-import { memberArea } from '../common/admin-scope';
+import { adminScope, memberArea, scopedMemberWhere } from '../common/admin-scope';
 import { adminCanSeeMember } from '../common/viewer-area';
 import { mentorsForMember } from '../discussions/assignment.util';
 
@@ -48,8 +48,12 @@ export class AppointmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(user: AuthenticatedUser) {
+    // Administrators see only the appointments of members in their own LGA (every LGA for the Super Admin), the
+    // same as Admin > Mentoring. This list used to return every appointment in every LGA to any administrator.
     const where: Prisma.AppointmentWhereInput =
-      user.role === UserRole.MEMBER ? { memberId: user.id } : user.role === UserRole.COUNSELLOR ? { counsellor: { userId: user.id } } : {};
+      user.role === UserRole.MEMBER ? { memberId: user.id }
+        : user.role === UserRole.COUNSELLOR ? { counsellor: { userId: user.id } }
+          : { member: scopedMemberWhere(adminScope(user)) };
     return this.prisma.appointment.findMany({
       where,
       orderBy: { startsAt: 'asc' },

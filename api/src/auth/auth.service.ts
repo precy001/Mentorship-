@@ -16,9 +16,9 @@ import { ServiceAreasService } from '../service-areas/service-areas.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto, RefreshTokenDto, ResetPasswordDto, VerifyEmailDto } from './dto/token.dto';
-import type { AuthenticatedUser } from './decorators/current-user.decorator';
 import { ReferralsService } from '../referrals/referrals.service';
 import { createNotification } from '../notifications/notifications.service';
+import { publicPage } from '../common/public-url';
 
 /** What the verification email's web page found: confirmed now, confirmed earlier, too old, or not a real link. */
 export type LinkVerificationResult = 'verified' | 'already' | 'expired' | 'invalid';
@@ -44,6 +44,20 @@ function getStoredProfileData(value: unknown): { lga: string | null; lcda: strin
     school: typeof data.school === 'string' ? data.school : null,
     nin: typeof data.nin === 'string' ? data.nin : null,
   };
+}
+
+/** Mentorship+ is for people aged 18 or older (Terms and Conditions; the sign-up box confirms it). */
+const MIN_AGE_YEARS = 18;
+
+/** A date of birth that is a real date, at least 18 years ago and no more than 120 (the same rule as profile edits). */
+export function validDateOfBirth(input: string, now = new Date()): Date {
+  const date = new Date(input);
+  const oldest = new Date(now.getFullYear() - 120, now.getMonth(), now.getDate());
+  const youngest = new Date(now.getFullYear() - MIN_AGE_YEARS, now.getMonth(), now.getDate());
+  if (!Number.isFinite(date.getTime()) || date < oldest || date > youngest) {
+    throw new BadRequestException(`Enter a valid date of birth. Members must be at least ${MIN_AGE_YEARS} years old.`);
+  }
+  return date;
 }
 
 @Injectable()
@@ -72,6 +86,7 @@ export class AuthService {
     if (!category || !subcategory) throw new BadRequestException('Choose a valid category and a matching subcategory.');
     // Refer a friend: an empty code is fine; a code that doesn't exist is refused so it can be corrected.
     const referredById = await this.referrals.referrerFor(dto.referralCode);
+    const dateOfBirth = dto.dateOfBirth ? validDateOfBirth(dto.dateOfBirth) : undefined;
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const user = await this.prisma.user.create({
@@ -87,7 +102,7 @@ export class AuthService {
           categoryId: dto.categoryId,
           subcategoryId: dto.subcategoryId,
           phoneNumber: dto.phoneNumber?.trim(),
-          dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
+          dateOfBirth,
           stateOfResidence: area.state,
           profileData: { lga: area.lga, lcda: area.lcda, school: dto.school?.trim() || null, nin: dto.nin },
         } },
@@ -95,11 +110,22 @@ export class AuthService {
       select: { id: true, email: true },
     });
 
-    await this.createAndSendToken(user.id, user.email, AuthTokenType.EMAIL_VERIFICATION, EMAIL_TOKEN_TTL_MS);
+    // The account exists from here on. If the email can't be sent right now, say so instead of failing: a failure
+    // here used to leave people with an account they couldn't verify and "an account with this email already
+    // exists" when they tried again. They can use "Resend verification email" once email is working.
+    let emailSent = true;
+    try {
+      await this.createAndSendToken(user.id, user.email, AuthTokenType.EMAIL_VERIFICATION, EMAIL_TOKEN_TTL_MS);
+    } catch (error) {
+      emailSent = false;
+      this.logger.error(`Verification email for a new account could not be sent: ${error instanceof Error ? error.message : String(error)}`);
+    }
     await this.writeAudit(user.id, 'AUTH_REGISTERED', 'User', user.id);
     // The acceptance record the policy asks for: who, when (the audit time), which version, which event.
     if (dto.acceptedPolicyVersion) await this.writeAudit(user.id, 'POLICY_ACCEPTED', 'User', user.id, { version: dto.acceptedPolicyVersion.trim(), role: UserRole.MEMBER, statements: ['terms', 'privacy'] });
-    return { message: 'Account created. Check your email for a verification link before signing in.' };
+    return emailSent
+      ? { message: 'Account created. Check your email for a verification link before signing in.' }
+      : { message: 'Account created, but the verification email could not be sent just now. Tap "Resend verification email" in a few minutes.' };
   }
 
   async login(dto: LoginDto) {
@@ -220,10 +246,9 @@ export class AuthService {
     }
 
     await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: token.userId },
-        data: { emailVerifiedAt: new Date(), status: UserStatus.ACTIVE },
-      }),
+      this.prisma.user.update({ where: { id: token.userId }, data: { emailVerifiedAt: new Date() } }),
+      // Only an account waiting for verification becomes active; a suspended or deactivated one stays as it is.
+      this.prisma.user.updateMany({ where: { id: token.userId, status: UserStatus.PENDING_VERIFICATION }, data: { status: UserStatus.ACTIVE } }),
       this.prisma.authToken.update({ where: { id: token.id }, data: { consumedAt: new Date() } }),
       this.prisma.authToken.updateMany({
         where: { userId: token.userId, type: AuthTokenType.EMAIL_VERIFICATION, consumedAt: null, id: { not: token.id } },
@@ -291,6 +316,12 @@ export class AuthService {
     return { message: 'Password updated. Sign in using your new password.' };
   }
 
+  /** Whether a password-reset link can still be used (for the reset page, before showing its form). */
+  async resetTokenUsable(rawToken: string): Promise<boolean> {
+    const token = await this.prisma.authToken.findUnique({ where: { tokenHash: this.hashToken(rawToken) }, select: { type: true, consumedAt: true, expiresAt: true } });
+    return !!token && token.type === AuthTokenType.PASSWORD_RESET && !token.consumedAt && token.expiresAt > new Date();
+  }
+
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -335,9 +366,9 @@ export class AuthService {
       }),
     ]);
     const isVerification = type === AuthTokenType.EMAIL_VERIFICATION;
-    // Verification links open a page on this server that confirms the email by itself (see
-    // VerifyEmailPageController), unless an https verification address is configured.
-    const verificationPage = isVerification ? this.verificationPageUrl(rawToken) : null;
+    // Links open a page on this server (VerifyEmailPageController, ResetPasswordPageController), unless an https
+    // address is configured: many email apps, Gmail among them, don't make guidanceplus:// links tappable.
+    const webPage = publicPage(this.config, isVerification ? 'verify-email' : 'reset-password', rawToken);
     const defaultUrl = isVerification ? 'guidanceplus://verify' : 'guidanceplus://reset-password';
     const configuredUrl = this.config
       .get<string>(isVerification ? 'AUTH_VERIFICATION_URL' : 'AUTH_PASSWORD_RESET_URL')
@@ -349,27 +380,13 @@ export class AuthService {
       : undefined;
     const httpsConfigured = [configuredUrl, legacyVerificationUrl].find((value) => value && /^https:\/\//i.test(value));
     const base = (httpsConfigured || configuredUrl || legacyVerificationUrl || defaultUrl).replace(/\/$/, '');
-    const actionUrl = !httpsConfigured && verificationPage ? verificationPage : `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
+    const actionUrl = !httpsConfigured && webPage ? webPage : `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
     await this.mail.sendActionEmail(
       email,
       type === AuthTokenType.EMAIL_VERIFICATION ? 'Verify your Mentorship+ email' : 'Reset your Mentorship+ password',
       actionUrl,
       type === AuthTokenType.EMAIL_VERIFICATION ? 'verify' : 'reset',
     );
-  }
-
-  /**
-   * The web address of this API as people's phones see it: PUBLIC_API_URL if set (for example
-   * https://mentorship-x1fa.onrender.com/api/v1), otherwise Render's own RENDER_EXTERNAL_URL plus the API prefix.
-   * Null when neither is known (local development), and the email then links straight to the app as before.
-   */
-  private verificationPageUrl(rawToken: string): string | null {
-    const explicit = this.config.get<string>('PUBLIC_API_URL')?.trim().replace(/\/+$/, '');
-    const render = this.config.get<string>('RENDER_EXTERNAL_URL')?.trim().replace(/\/+$/, '');
-    const prefix = (this.config.get<string>('API_PREFIX') ?? 'api/v1').replace(/^\/+|\/+$/g, '');
-    const base = explicit || (render ? `${render}/${prefix}` : '');
-    if (!/^https:\/\//i.test(base)) return null;
-    return `${base}/verify-email/${encodeURIComponent(rawToken)}`;
   }
 
   private hashToken(token: string): string {

@@ -11,7 +11,8 @@ import { ServiceAreasService } from '../service-areas/service-areas.service';
 import { CONTENT_IMAGE_FOLDER, DEFAULT_AUDIENCE, type Audience } from '../content/content.constants';
 import { createNotification } from '../notifications/notifications.service';
 import { assignWaitingDiscussions, countActiveDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember } from '../discussions/assignment.util';
-import { adminScope, areaLabel, memberArea, sameArea, scopedAreaWhere, scopedMemberWhere, type AdminScope, type Area } from '../common/admin-scope';
+import { publicPage } from '../common/public-url';
+import { adminScope, areaLabel, memberArea, sameArea, scopedAreaWhere, scopedMemberWhere, type Area } from '../common/admin-scope';
 
 type AudienceInput = { audienceCategories?: string[]; audienceSubcategories?: string[] };
 /** Which LGA content is for (Super Admin only; an LGA admin's content is always for their own LGA). null lga = every LGA. */
@@ -483,7 +484,11 @@ export class AdminService {
     await this.prisma.counsellorInvitation.updateMany({ where: { email, acceptedAt: null }, data: { acceptedAt: new Date() } });
     await this.prisma.counsellorInvitation.create({ data: { email, tokenHash, topicIds: uniqueTopicIds, invitedById: actor.id, state: area.state, lga: area.lga, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) } });
     const base = (this.config.get<string>('AUTH_COUNSELLOR_INVITATION_URL') || 'guidanceplus://counsellor-invite').replace(/\/$/, '');
-    const actionUrl = `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
+    // The email links to the invitation page on this server (the same one WhatsApp invitations use), which opens the
+    // app: Gmail and many other email apps don't make guidanceplus:// links tappable. An https address set on
+    // purpose in AUTH_COUNSELLOR_INVITATION_URL is still used as it is.
+    const invitePage = /^https:\/\//i.test(base) ? null : publicPage(this.config, 'invite', rawToken);
+    const actionUrl = invitePage ?? `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
     try {
       await this.mail.sendActionEmail(email, 'Your Mentorship+ mentor invitation', actionUrl, 'invite');
     } catch (error) {

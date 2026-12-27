@@ -16,6 +16,15 @@ export class ApiExceptionFilter implements ExceptionFilter {
       response.status(HttpStatus.CONFLICT).json({ statusCode: HttpStatus.CONFLICT, message: 'That item was just updated by someone else. Please try again.', error: 'Conflict', timestamp: new Date().toISOString(), path: request.path });
       return;
     }
+    // A unique rule was broken (for example two sign-ups with the same email at the same moment), or the record
+    // being changed was removed a moment ago. Both are the person's conflict, not a server fault.
+    if (prismaCode === 'P2002' || prismaCode === 'P2025') {
+      const conflict = prismaCode === 'P2002';
+      const statusCode = conflict ? HttpStatus.CONFLICT : HttpStatus.NOT_FOUND;
+      const message = conflict ? 'That already exists. Refresh and check before trying again.' : 'That item no longer exists. Refresh and try again.';
+      response.status(statusCode).json({ statusCode, message, error: message, timestamp: new Date().toISOString(), path: request.path });
+      return;
+    }
     const status = isHttp ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     if (!isHttp || status >= 500) {
       const detail = exception instanceof Error ? `${exception.name}: ${exception.message}\n${exception.stack ?? ''}` : String(exception);

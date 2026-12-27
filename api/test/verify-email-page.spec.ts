@@ -18,6 +18,7 @@ function build(options: { token?: Record<string, unknown> | null; verifiedAt?: D
     user: {
       findUnique: jest.fn(async () => ({ emailVerifiedAt: options.verifiedAt ?? null, displayName: 'Ada', referredById: null })),
       update: jest.fn(async (args: unknown) => { updates.push(args); return {}; }),
+      updateMany: jest.fn(async (args: unknown) => { updates.push(args); return { count: 1 }; }),
     },
     userNotification: { create: jest.fn(async () => ({})) },
     auditLog: { create: jest.fn(async () => ({})) },
@@ -35,7 +36,16 @@ describe('verification email page', () => {
   it('confirms the email from the link', async () => {
     const { service, prisma } = build();
     expect(await service.verifyEmailFromLink(GOOD)).toBe('verified');
-    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u1' }, data: expect.objectContaining({ status: 'ACTIVE' }) }));
+    expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u1' }, data: { emailVerifiedAt: expect.any(Date) } }));
+    // Only an account still waiting for verification is made active.
+    expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'u1', status: 'PENDING_VERIFICATION' }, data: { status: 'ACTIVE' } });
+  });
+
+  it('verifying never reactivates a suspended or deactivated account', async () => {
+    const { service, prisma } = build();
+    await service.verifyEmail({ token: GOOD });
+    const statusWrites = prisma.user.update.mock.calls.filter(([args]: any[]) => 'status' in (args.data ?? {}));
+    expect(statusWrites).toHaveLength(0);
   });
 
   it('a link opened again (or first by the email app’s scanner) says the email is already verified', async () => {
@@ -81,9 +91,12 @@ describe('the link in the verification email', () => {
     expect(await send({})).toMatch(/^guidanceplus:\/\/verify\?token=/);
   });
 
-  it('password reset links are unchanged', async () => {
-    const { service, sent } = build({ env: { RENDER_EXTERNAL_URL: 'https://x.onrender.com' } });
-    await (service as any).createAndSendToken('u1', 'ada@example.com', 'PASSWORD_RESET', 3600_000);
-    expect(sent[0].url).toMatch(/^guidanceplus:\/\/reset-password\?token=/);
+  it('password reset links point at the reset page on Render (Gmail does not open app links), and at the app locally', async () => {
+    let built = build({ env: { RENDER_EXTERNAL_URL: 'https://x.onrender.com' } });
+    await (built.service as any).createAndSendToken('u1', 'ada@example.com', 'PASSWORD_RESET', 3600_000);
+    expect(built.sent[0].url).toMatch(/^https:\/\/x\.onrender\.com\/api\/v1\/reset-password\/[A-Za-z0-9_-]+$/);
+    built = build({ env: {} });
+    await (built.service as any).createAndSendToken('u1', 'ada@example.com', 'PASSWORD_RESET', 3600_000);
+    expect(built.sent[0].url).toMatch(/^guidanceplus:\/\/reset-password\?token=/);
   });
 });

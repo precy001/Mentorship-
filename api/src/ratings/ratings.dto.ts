@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 export class CreateRatingDto {
   @IsOptional() @IsString() discussionId?: string;
   @IsOptional() @IsString() appointmentId?: string;

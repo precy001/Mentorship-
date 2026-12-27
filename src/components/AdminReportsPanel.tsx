@@ -14,7 +14,7 @@ import { reportSummaryText } from "@/src/lib/reports";
 // A set of styles read through themed() so the cards follow light/dark mode. Use `panel.card`, not the set itself.
 const panel = themed(() => ({ card: { borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface } }));
 const PERIODS: { label: string; value: `${ReportPeriod}` }[] = [
-  { label: "7 days", value: "7" }, { label: "30 days", value: "30" }, { label: "90 days", value: "90" }, { label: "12 months", value: "365" },
+  { label: "7 days", value: "7" }, { label: "30 days", value: "30" }, { label: "90 days", value: "90" }, { label: "1 year", value: "365" },
 ];
 const PROGRESS_TONE: Record<MenteeProgress, { pill: "green" | "amber" | "red"; bar: string }> = themed(() => ({
   GOOD_PROGRESS: { pill: "green", bar: colors.success },

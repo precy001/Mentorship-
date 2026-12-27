@@ -208,15 +208,15 @@ async function sendRequest<T>(
         ? `${error.name}: ${error.message}`
         : String(error);
 
-    console.error("[API Request] Network request failed", {
+    // A warning, not an error: in development an error opens a red screen for something as ordinary as being offline.
+    console.warn("[API Request] Network request failed", {
       url: `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`,
       method: init.method ?? "GET",
       error: detail,
     });
 
-    throw new Error(
-      `Could not connect to the Mentorship+ server at ${baseUrl}. ${detail}. Check your internet connection and try again.`,
-    );
+    // The technical detail (address, error type) goes to the log above, not in front of the person.
+    throw new Error("Couldn't reach Mentorship+. Check your internet connection and try again.");
   } finally {
     clearTimeout(timeout);
   }
@@ -419,7 +419,8 @@ async function uploadImageFileOnce(
 
   const baseUrl = requireApiBaseUrl();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  // 90 seconds: a 5 MB photo over a slow mobile connection can take well over the 30 seconds allowed before.
+  const timeout = setTimeout(() => controller.abort(), 90_000);
   const uploadUrl = `${baseUrl}${path}`;
 
   try {
@@ -458,7 +459,7 @@ async function uploadImageFileOnce(
 
     return value;
   } catch (error) {
-    console.error("[Image Upload] Failed:", {
+    console.warn("[Image Upload] Failed:", {
       path,
       errorName: error instanceof Error ? error.name : "Unknown",
       errorMessage: error instanceof Error ? error.message : String(error),
@@ -466,8 +467,9 @@ async function uploadImageFileOnce(
 
     if (error instanceof ApiError) throw error;
 
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new Error(`The ${options.label.toLowerCase()} upload timed out. Please try again.`);
+    // expo/fetch reports our time limit as "Fetch request has been canceled", not as an AbortError.
+    if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+      throw new Error(`The ${options.label.toLowerCase()} upload took too long. Check your connection and try again.`);
     }
 
     throw new Error(

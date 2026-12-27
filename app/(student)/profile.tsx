@@ -46,7 +46,8 @@ export default function Profile() {
     setName(saved?.name || ""); setPhone(saved?.phoneNumber || ""); setDob(saved?.dateOfBirth || ""); setSchool(saved?.school || ""); setNin(saved?.nin || "");
   }, [saved?.id, saved?.name, saved?.phoneNumber, saved?.dateOfBirth, saved?.school, saved?.nin]);
   const today = new Date();
-  const youngest = toDateString(new Date(today.getFullYear() - 13, today.getMonth(), today.getDate()));
+  // Mentorship+ is for people aged 18 or older (the Terms); the server applies the same rule.
+  const youngest = toDateString(new Date(today.getFullYear() - 18, today.getMonth(), today.getDate()));
   const oldest = toDateString(new Date(today.getFullYear() - 120, today.getMonth(), today.getDate()));
   const detailErrors = {
     name: validateLength(name, "Full name", { min: 2, max: 160 }),

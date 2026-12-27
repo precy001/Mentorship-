@@ -6,6 +6,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+/** How long to wait for the email provider before giving up. */
+const MAIL_TIMEOUT_MS = 15_000;
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -89,6 +92,8 @@ export class MailService {
             textContent,
             htmlContent,
           }),
+          // Without a limit, a slow email provider held the request (sign-up, resend, reset) open indefinitely.
+          signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
         },
       );
 

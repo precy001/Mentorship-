@@ -254,7 +254,7 @@ export default function FeatureScreen() {
 
     {slug === "goals" && <>
       <Card>
-        <Field label="Add a personal goal" value={goal} onChangeText={setGoal} placeholder="e.g. Revise biology for 20 minutes" returnKeyType="done" onSubmitEditing={() => void addGoal()} editable={!saving} />
+        <Field label="Add a personal goal" value={goal} onChangeText={setGoal} placeholder="e.g. Read for 20 minutes" returnKeyType="done" onSubmitEditing={() => void addGoal()} editable={!saving} />
         <Button title={saving ? "Saving…" : "Add goal"} icon="add" loading={saving} onPress={() => void addGoal()} />
       </Card>
       {goals.map(record => { const done = record.payload.done === true; const label = String(record.payload.title || "Personal goal"); return <Pressable key={record.id} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={label} onPress={async () => { try { await app.toggleGoal(record.id); await refreshActivities(); } catch (error) { AppAlert.alert("Goal not updated", error instanceof Error ? error.message : "Please try again."); } }}>

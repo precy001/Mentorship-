@@ -6,7 +6,8 @@ import { StorageService } from '../storage/storage.service';
 type UploadedImage = { buffer: Buffer; mimetype: string };
 type ProfileUpdate = { displayName?: string; phoneNumber?: string; dateOfBirth?: string; school?: string; nin?: string };
 
-const MIN_AGE_YEARS = 13;
+/** Mentorship+ is for people aged 18 or older (Terms and Conditions), the same rule as sign-up. */
+const MIN_AGE_YEARS = 18;
 
 @Injectable()
 export class ProfileService {
