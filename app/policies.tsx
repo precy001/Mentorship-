@@ -109,15 +109,16 @@ function PartView({ part }: { part: PolicyPart }) {
   );
 }
 
-const bodyText = themed(() => ({ color: colors.ink, fontSize: 16, lineHeight: 24 }) as const);
+// A set of styles read through themed() so the text follows light/dark mode. Use `text.body`, not the set itself.
+const text = themed(() => ({ body: { color: colors.ink, fontSize: 16, lineHeight: 24 } }) as const);
 
 function Block({ block }: { block: PolicyBlock }) {
-  if (block.type === "paragraph") return <Text selectable style={bodyText}>{block.text}</Text>;
+  if (block.type === "paragraph") return <Text selectable style={text.body}>{block.text}</Text>;
   if (block.type === "statement") {
     return (
       <View style={{ flexDirection: "row", gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
         <Ionicons name="square-outline" size={20} color={colors.muted} style={{ marginTop: 1 }} />
-        <Text selectable style={[bodyText, { flex: 1 }]}>{block.text}</Text>
+        <Text selectable style={[text.body, { flex: 1 }]}>{block.text}</Text>
       </View>
     );
   }
@@ -125,8 +126,8 @@ function Block({ block }: { block: PolicyBlock }) {
     <View style={{ gap: 8 }}>
       {block.items.map((item, i) => (
         <View key={i} style={{ flexDirection: "row", gap: 12 }}>
-          <Text style={[bodyText, { minWidth: 18, color: colors.primary, fontWeight: "800" }]}>{block.type === "numbered" ? `${i + 1}.` : "•"}</Text>
-          <Text selectable style={[bodyText, { flex: 1 }]}>{item}</Text>
+          <Text style={[text.body, { minWidth: 18, color: colors.primary, fontWeight: "800" }]}>{block.type === "numbered" ? `${i + 1}.` : "•"}</Text>
+          <Text selectable style={[text.body, { flex: 1 }]}>{item}</Text>
         </View>
       ))}
     </View>

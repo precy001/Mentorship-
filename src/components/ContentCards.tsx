@@ -11,10 +11,10 @@ export type ResourceItem = { id: string; title: string; category: string; readTi
 export type ScholarshipItem = { id: string; title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null };
 export type GrantItem = { id: string; title: string; provider: string; amount: string | null; deadline: string | null; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null };
 
-// Read through themed() so the card follows light/dark mode.
-const cardStyle = themed(() => ({
+// A set of styles read through themed() so the card follows light/dark mode. Use `card.style`, not the set itself.
+const card = themed(() => ({ style: {
   backgroundColor: colors.surface,
-  borderRadius: 22,
+  borderRadius: 24,
   borderWidth: 1,
   borderColor: colors.cardBorder,
   overflow: "hidden" as const,
@@ -23,7 +23,7 @@ const cardStyle = themed(() => ({
   shadowOpacity: 0.055,
   shadowRadius: 16,
   elevation: 2,
-}));
+} }));
 
 function SaveButton({ saved, onPress, label }: { saved: boolean; onPress: () => void; label: string }) {
   return (
@@ -66,7 +66,7 @@ function ExpandableText({ text, lines = 3, style, label }: { text: string; lines
 
 export function ResourceCard({ item, saved, onToggleSave, onPress }: { item: ResourceItem; saved?: boolean; onToggleSave?: () => void; onPress?: () => void }) {
   const content = (
-    <View style={cardStyle}>
+    <View style={card.style}>
       <SmartImage uri={item.imageUrl} fallbackSource={resourceArt(item.category)} aspectRatio={16 / 9} radius={0} fallbackIcon="book-outline" accessibilityLabel={`Cover image for ${item.title}`} />
       <View style={{ padding: 16, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -88,7 +88,7 @@ export function ResourceCard({ item, saved, onToggleSave, onPress }: { item: Res
 
 export function ScholarshipCard({ item, saved, onToggleSave, onPress }: { item: ScholarshipItem; saved?: boolean; onToggleSave?: () => void; onPress?: () => void }) {
   const content = (
-    <View style={cardStyle}>
+    <View style={card.style}>
       <SmartImage uri={item.imageUrl} fallbackSource={scholarshipArt()} aspectRatio={16 / 9} radius={0} fallbackIcon="school-outline" accessibilityLabel={`Image for ${item.title}`} />
       <View style={{ padding: 16, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -118,7 +118,7 @@ export function ScholarshipCard({ item, saved, onToggleSave, onPress }: { item: 
 /** Grants: amount and closing date up front, because those decide whether a member reads on. */
 export function GrantCard({ item, saved, onToggleSave, onPress }: { item: GrantItem; saved?: boolean; onToggleSave?: () => void; onPress?: () => void }) {
   const content = (
-    <View style={cardStyle}>
+    <View style={card.style}>
       <SmartImage uri={item.imageUrl} fallbackSource={resourceArt("Business")} aspectRatio={16 / 9} radius={0} fallbackIcon="cash-outline" accessibilityLabel={`Image for ${item.title}`} />
       <View style={{ padding: 16, gap: 12 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -145,7 +145,7 @@ export function GrantCard({ item, saved, onToggleSave, onPress }: { item: GrantI
 export function FeaturedBanner({ eyebrow, title, subtitle, imageUrl, onPress }: { eyebrow: string; title: string; subtitle?: string; imageUrl?: string | null; onPress?: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${eyebrow}: ${title}`} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1 })}>
-      <View style={{ ...cardStyle, borderRadius: 24 }}>
+      <View style={{ ...card.style, borderRadius: 24 }}>
         <SmartImage uri={imageUrl} fallbackSource={resourceArt(eyebrow)} aspectRatio={16 / 9} radius={0} fallbackIcon="sparkles-outline" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, gap: 4, backgroundColor: "rgba(15,23,42,0.72)" }}>
           <Text style={{ color: "#C7D2FE", fontSize: 12, fontWeight: "800", letterSpacing: 1.1 }}>{eyebrow.toUpperCase()}</Text>

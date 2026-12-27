@@ -215,17 +215,52 @@ export const currentColorScheme = (): ColorScheme => activeScheme;
 /**
  * For style objects built once at module level (StyleSheet.create, tone tables): builds them for the current scheme
  * the first time they are read in that scheme and keeps both versions. Reads, spreads and Object.keys all work.
+ *
+ * Prefer a set of styles (`const styles = themed(() => ({ card: {…} }))`, then `styles.card`) over passing the result
+ * itself as a style. The result can still be used as a style: in development React Native freezes every style it is
+ * given, and the traps below let that happen. Without them the app crashed with "trap result is configurable but
+ * target property is non-configurable" (Hermes) the next time the style was spread.
  */
 export function themed<T extends object>(build: () => T): T {
   const cache: Partial<Record<ColorScheme, T>> = {};
-  const current = () => (cache[activeScheme] ??= build());
+  const current = () => (cache[activeScheme] ??= build()) as Record<PropertyKey, unknown>;
+  /** A property fixed on the proxy itself (by freezing), which JavaScript requires the proxy to report as it is. */
+  const fixed = (target: object, key: PropertyKey) => {
+    const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+    return descriptor && !descriptor.configurable ? descriptor : undefined;
+  };
   return new Proxy({} as T, {
-    get: (_target, key) => Reflect.get(current(), key),
-    has: (_target, key) => key in current(),
-    ownKeys: () => Reflect.ownKeys(current()),
-    getOwnPropertyDescriptor: (_target, key) => {
-      const descriptor = Object.getOwnPropertyDescriptor(current(), key);
-      return descriptor ? { ...descriptor, configurable: true } : undefined;
+    get: (target, key) => {
+      const pinned = fixed(target, key);
+      if (pinned && "value" in pinned && !pinned.writable) return pinned.value;
+      if (pinned && !("value" in pinned) && !pinned.get) return undefined;
+      // Otherwise always the current scheme's value, so a frozen style still follows light/dark mode.
+      return Reflect.get(current(), key);
+    },
+    has: (target, key) => Reflect.has(target, key) || key in current(),
+    ownKeys: (target) =>
+      Object.isExtensible(target)
+        ? Array.from(new Set([...Reflect.ownKeys(target), ...Reflect.ownKeys(current())]))
+        : Reflect.ownKeys(target),
+    getOwnPropertyDescriptor: (target, key) => {
+      const pinned = fixed(target, key);
+      if (pinned) return pinned;
+      if (!Object.isExtensible(target)) return Reflect.getOwnPropertyDescriptor(target, key);
+      const live = Reflect.getOwnPropertyDescriptor(current(), key);
+      return live ? { ...live, configurable: true } : undefined;
+    },
+    // React Native's development freeze redefines each property as a getter, then adds a setter, then freezes. A
+    // property added here must stay configurable until the freeze itself, and visible to Object.keys and spreads.
+    defineProperty: (target, key, descriptor) => Reflect.defineProperty(target, key, { configurable: true, enumerable: true, ...descriptor }),
+    // Before the proxy is made non-extensible, give it every current key as a live getter, so a frozen proxy keeps
+    // all of its properties (and their light/dark values).
+    preventExtensions: (target) => {
+      for (const key of Reflect.ownKeys(current())) {
+        if (!Reflect.getOwnPropertyDescriptor(target, key)) {
+          Reflect.defineProperty(target, key, { configurable: true, enumerable: true, get: () => Reflect.get(current(), key) });
+        }
+      }
+      return Reflect.preventExtensions(target);
     },
   });
 }

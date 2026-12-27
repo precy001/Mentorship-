@@ -11,7 +11,8 @@ import { apiAdminReport, lgaLabel, MENTEE_PROGRESS_LABELS, type AdminReport, typ
 import { SelectField } from "@/src/components/Forms";
 import { reportSummaryText } from "@/src/lib/reports";
 
-const cardStyle = themed(() => ({ borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface }));
+// A set of styles read through themed() so the cards follow light/dark mode. Use `panel.card`, not the set itself.
+const panel = themed(() => ({ card: { borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface } }));
 const PERIODS: { label: string; value: `${ReportPeriod}` }[] = [
   { label: "7 days", value: "7" }, { label: "30 days", value: "30" }, { label: "90 days", value: "90" }, { label: "12 months", value: "365" },
 ];
@@ -102,7 +103,7 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       </View>
 
       {/* ------------------------------------------------ mentor feedback on mentees */}
-      <Card style={{ ...cardStyle, gap: 12 }}>
+      <Card style={{ ...panel.card, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>Mentor feedback on mentees</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Written by mentors after each completed session. Mentees don’t see it.</Text>
         {(Object.keys(MENTEE_PROGRESS_LABELS) as MenteeProgress[]).map((key) => (
@@ -125,7 +126,7 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       {fb.recent.length ? fb.recent.map((item) => {
         const open = !!expanded[item.id];
         return (
-          <Card key={item.id} style={{ ...cardStyle, gap: 8, ...(item.followUp ? { borderColor: colors.warningBorder } : null) }}>
+          <Card key={item.id} style={{ ...panel.card, gap: 8, ...(item.followUp ? { borderColor: colors.warningBorder } : null) }}>
             <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.member}</Text>
@@ -148,7 +149,7 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       {fb.recent.length >= 30 ? <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>Showing the 30 most recent.</Text> : null}
 
       {/* ------------------------------------------------ mentors */}
-      <Card style={{ ...cardStyle, gap: 12 }}>
+      <Card style={{ ...panel.card, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>Mentors</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
           Members’ ratings of their mentors in this period: {report.memberRatings.approved} approved, {report.memberRatings.pending} awaiting review, {report.memberRatings.rejected} rejected. Only approved ratings count towards averages.
@@ -169,7 +170,7 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       </Card>
 
       {/* ------------------------------------------------ what members wrote */}
-      <Card style={{ ...cardStyle, gap: 12 }}>
+      <Card style={{ ...panel.card, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>What members said about their mentors</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Written feedback left with a rating. Ratings still to review are approved or rejected under Mentoring.</Text>
         {report.memberRatings.recent.length ? report.memberRatings.recent.map((item, index) => (
@@ -185,7 +186,7 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       </Card>
 
       {/* ------------------------------------------------ referrals */}
-      <Card style={{ ...cardStyle, gap: 12 }}>
+      <Card style={{ ...panel.card, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>Refer a friend</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
           {report.referrals.joined} joined with a referral code in this period{report.referrals.awaitingVerification ? `, ${report.referrals.awaitingVerification} more still to confirm their email` : ""}.

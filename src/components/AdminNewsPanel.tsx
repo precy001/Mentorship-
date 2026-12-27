@@ -23,7 +23,8 @@ type Mode = "publish" | "draft";
 const empty = { title: "", body: "", linkUrl: "", pinned: false, mode: "publish" as Mode, area: "" };
 const MAX_PINNED = 3;
 const validateLink = (value: string) => (!value.trim() || /^https?:\/\/\S+\.\S+/i.test(value.trim()) ? null : "Enter a full web address starting with https://, or leave it empty.");
-const cardStyle = themed(() => ({ borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface }));
+// A set of styles read through themed() so the cards follow light/dark mode. Use `panel.card`, not the set itself.
+const panel = themed(() => ({ card: { borderRadius: 18, borderColor: colors.panelBorder, backgroundColor: colors.surface } }));
 
 /**
  * Admin > News: write posts for everyone's News & updates feed (members, counsellors and admins).
@@ -136,7 +137,7 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
 
   return (
     <>
-      <Card style={cardStyle}>
+      <Card style={panel.card}>
         <Heading small title={editing ? "Edit update" : "Post an update"} subtitle={editing ? `Editing “${editing.title}”.` : "Share news, announcements or anything everyone should know. Members, mentors and admins all see it."} />
         <Field label="Title" value={form.title} onChangeText={(value) => { setForm((f) => ({ ...f, title: value })); setErrors((e) => ({ ...e, title: null })); }} placeholder="e.g. New mentoring hours" required maxLength={160} error={errors.title} editable={!locked} />
         <Field label="Update" value={form.body} onChangeText={(value) => { setForm((f) => ({ ...f, body: value })); setErrors((e) => ({ ...e, body: null })); }} placeholder="Write the update…" required multiline maxLength={5000} error={errors.body} editable={!locked} />
@@ -180,7 +181,7 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
 
       {loading ? <LoadingBlock label="Loading updates…" /> : null}
       {loadError ? (
-        <Card style={{ ...cardStyle, borderColor: colors.errorBorder, backgroundColor: colors.errorBg }}>
+        <Card style={{ ...panel.card, borderColor: colors.errorBorder, backgroundColor: colors.errorBg }}>
           <Text style={{ color: colors.error, fontWeight: "800" }}>Updates could not load</Text>
           <Text style={{ color: colors.error, fontSize: 12 }}>{loadError}</Text>
           <Button title="Retry" variant="secondary" size="sm" onPress={() => void load()} />
@@ -189,7 +190,7 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
       {!loading && !loadError && !posts.length ? <EmptyState icon="megaphone-outline" title="No updates yet" message="Post the first one above. It appears in everyone’s News & updates." /> : null}
 
       {posts.map((post) => (
-        <Card key={post.id} style={cardStyle}>
+        <Card key={post.id} style={panel.card}>
           <Row style={{ gap: 12, alignItems: "flex-start" }}>
             {post.imageUrl ? <View style={{ width: 64 }}><SmartImage uri={post.imageUrl} aspectRatio={1} radius={12} /></View> : null}
             <View style={{ flex: 1, gap: 4 }}>

@@ -78,7 +78,7 @@ Deploy the API first. The app changes work without it, but new emails only link 
 
 **Run here, all passing:**
 
-- App: type check and 62 unit tests.
+- App: type check and 66 unit tests.
 - API: type check and 191 tests, including 8 new tests for the verification page. Those cover:
   - a valid link, a link opened twice, and expired or unknown links;
   - the page's wording;
@@ -99,3 +99,16 @@ Deploy the API first. The app changes work without it, but new emails only link 
 - The status bar turning white on the hero, because the web build has no status bar.
 
 Please try a fresh sign-up on an Android phone after deploying.
+
+## 5. Included fix: Expo Go crash ("trap result is configurable but target property is non-configurable")
+
+This ZIP also includes the fix for a crash in Expo Go that came from the dark-mode update. In development, React Native freezes every style it is given, and that broke the live light/dark styles. `src/lib/theme.ts` now handles the freeze. The four places that passed such a style straight to a view now read it from a set of styles:
+
+- `ContentCards.tsx`
+- `AdminNewsPanel.tsx`
+- `AdminReportsPanel.tsx`
+- `app/policies.tsx`
+
+`src/lib/theme.test.ts` adds 4 tests that run React Native's own freeze routine on these styles.
+
+After copying the files, restart Expo with `npx expo start -c`.
