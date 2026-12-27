@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, LayoutChangeEvent, Pressable, ScrollView, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Screen, Card, Button, Field, Pill, Row, SectionHeader, StatTile, Chip, EmptyState, Avatar, LoadingBlock, IconBadge, BackLink } from "@/src/components/UI";
 import type { IconName } from "@/src/components/UI";
@@ -9,7 +8,9 @@ import { AudienceField, DatePickerField, ImageUploadField, SelectField, SmartIma
 import { InviteCounsellorCard } from "@/src/components/InviteCounsellorCard";
 import { AdminNewsPanel } from "@/src/components/AdminNewsPanel";
 import { AdminReportsPanel } from "@/src/components/AdminReportsPanel";
-import { colors } from "@/src/lib/theme";
+import { colors, radii, spacing, type } from "@/src/lib/theme";
+import { Ionicons } from "@expo/vector-icons";
+import { GlassIconButton, GlassTab, HeroBand } from "@/src/components/Hero";
 import { toAppUser, useApp } from "@/src/context/AppContext";
 import {
   AdminAppointment, AdminDashboardStats, AdminGrant, AdminResource, AdminScholarship, AdminTopic, AdminUser, AuditLogRecord,
@@ -55,7 +56,6 @@ export default function AdminDashboard() {
   const app = useApp();
   const scrollRef = useRef<ScrollView>(null);
   const { toast, show: showToast, hide: hideToast } = useToast();
-  const insets = useSafeAreaInsets();
   const [section, setSection] = useState<AdminSection>("overview");
 
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
@@ -146,7 +146,7 @@ export default function AdminDashboard() {
   /** Super Admin: "Who sees this" for content. LGA admin: a note that it's for their LGA. */
   const contentAreaField = (value: string, onChange: (value: string) => void) => isSuperAdmin
     ? <SelectField label="Who sees this" value={value} options={[{ label: "Members in every LGA", value: "" }, ...lgaOptions]} onChange={onChange} helper="Choose one LGA to show it only to members there." disabled={anyBusy} />
-    : adminArea ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Shown to members in {lgaLabel(adminArea)}.</Text> : null;
+    : adminArea ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Shown to members in {lgaLabel(adminArea)}.</Text> : null;
   const contentAreaInput = (key: string) => (isSuperAdmin ? (areaFromKey(key) ?? { state: null, lga: null }) : {});
   const contentAreaLabel = (item: { state?: string | null; lga?: string | null }) => (isSuperAdmin ? (item.lga ? ` · ${item.lga} LGA only` : " · Every LGA") : "");
   const today = toDateString(new Date());
@@ -581,16 +581,16 @@ export default function AdminDashboard() {
   const title = (text: string, sub: string) => (
     <>
       <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>{text}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>{sub}</Text>
+      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{sub}</Text>
     </>
   );
   const itemHeader = (name: string, meta: string, active: boolean, imageUrl: string | null, activeLabel: string, inactiveLabel: string, icon: "book-outline" | "school-outline" | "cash-outline", audience?: string) => (
     <Row style={{ alignItems: "flex-start", gap: 12 }}>
       <View style={{ width: 84 }}><SmartImage uri={imageUrl} aspectRatio={1} radius={14} fallbackIcon={icon} accessibilityLabel={imageUrl ? `Image for ${name}` : undefined} /></View>
-      <View style={{ flex: 1, gap: 5 }}>
+      <View style={{ flex: 1, gap: 4 }}>
         <Text style={{ color: colors.ink, fontWeight: "800" }}>{name}</Text>
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>{meta}</Text>
-        {audience ? <Text style={{ color: colors.primaryDark, fontSize: 12, lineHeight: 17, fontWeight: "700" }}>For: {audience}</Text> : null}
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{meta}</Text>
+        {audience ? <Text style={{ color: colors.primaryDark, fontSize: 12, lineHeight: 16, fontWeight: "700" }}>For: {audience}</Text> : null}
         <Pill label={active ? activeLabel : inactiveLabel} tone={active ? "green" : "red"} />
       </View>
     </Row>
@@ -638,10 +638,10 @@ export default function AdminDashboard() {
   if (waitingForLga) {
     return (
       <Screen>
-        <Card style={{ ...adminCardStyle, alignItems: "center", gap: 12, paddingVertical: 28 }}>
+        <Card style={{ ...adminCardStyle, alignItems: "center", gap: 12, paddingVertical: 32 }}>
           <IconBadge icon="map-outline" size={56} />
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "800", textAlign: "center" }}>Waiting for your LGA</Text>
-          <Text style={{ color: colors.muted, textAlign: "center", lineHeight: 21 }}>
+          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, lineHeight: 28, fontWeight: "800", textAlign: "center" }}>Waiting for your LGA</Text>
+          <Text style={{ color: colors.muted, textAlign: "center", lineHeight: 20 }}>
             Your administrator account hasn’t been assigned a Local Government Area yet. Ask the Super Admin (Dabyles) to assign one. Your dashboard opens as soon as they do.
           </Text>
           <Button title="Check again" icon="refresh" variant="secondary" loading={checkingLga} onPress={() => void checkLgaAgain()} />
@@ -653,25 +653,28 @@ export default function AdminDashboard() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ paddingTop: insets.top + 10, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 22, paddingBottom: 12 }}>
-          <IconBadge icon="shield-checkmark-outline" size={44} />
-          <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>{isSuperAdmin ? "Super Admin dashboard" : adminArea ? `${adminArea.lga} LGA admin` : "Admin dashboard"}</Text>
-            <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13 }}>{app.user?.name || "Administrator"} · {isSuperAdmin ? "All LGAs and states" : adminArea ? lgaLabel(adminArea, true) : ""}</Text>
+      {/* Full-bleed header: the dashboard's name on the brand colour, with the sections as glass tabs. */}
+      <HeroBand bottomPadding={spacing.lg}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+          <View style={{ width: 48, height: 48, borderRadius: radii.lg, alignItems: "center", justifyContent: "center", backgroundColor: colors.glassOnHero, borderWidth: 1, borderColor: colors.glassEdge }}>
+            <Ionicons name="shield-checkmark-outline" size={24} color={colors.heroInk} />
           </View>
-          <Button title="Sign out" variant="ghost" size="sm" icon="log-out-outline" onPress={signOut} />
+          <View style={{ flex: 1, gap: spacing.xxs }}>
+            <Text accessibilityRole="header" style={{ ...type.title3, color: colors.heroInk }}>{isSuperAdmin ? "Super Admin dashboard" : adminArea ? `${adminArea.lga} LGA admin` : "Admin dashboard"}</Text>
+            <Text numberOfLines={2} style={{ ...type.callout, color: colors.heroMuted }}>{app.user?.name || "Administrator"} · {isSuperAdmin ? "All LGAs and states" : adminArea ? lgaLabel(adminArea, true) : ""}</Text>
+          </View>
+          <GlassIconButton icon="log-out-outline" label="Sign out" onPress={signOut} />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 22, paddingBottom: 12 }}>
-          {sections.map((item) => <Chip key={item.key} label={item.label} count={item.count} accessibilityRole="tab" selected={section === item.key} onPress={() => switchSection(item.key)} />)}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -spacing.xl }} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.xl }}>
+          {sections.map((item) => <GlassTab key={item.key} label={item.label} count={item.count} selected={section === item.key} onPress={() => switchSection(item.key)} />)}
         </ScrollView>
-      </View>
+      </HeroBand>
 
       <Screen scrollRef={scrollRef} safeTop={false} onRefresh={refresh} refreshing={loading && !!stats}>
         {loadErrors.length ? (
           <Card style={{ ...adminCardStyle, borderColor: colors.errorBorder, backgroundColor: colors.errorBg }}>
             <Text style={{ color: colors.error, fontWeight: "800" }}>Some administration data could not load</Text>
-            {loadErrors.map((line) => <Text key={line} style={{ color: colors.error, fontSize: 12, lineHeight: 18 }}>{line}</Text>)}
+            {loadErrors.map((line) => <Text key={line} style={{ color: colors.error, fontSize: 12, lineHeight: 16 }}>{line}</Text>)}
             <Button title="Retry" variant="secondary" size="sm" loading={loading} onPress={() => void refresh()} />
           </Card>
         ) : null}
@@ -743,11 +746,11 @@ export default function AdminDashboard() {
                 <Avatar name={user.displayName || user.email} size={44} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>{user.displayName || "Unnamed account"}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 13 }}>{user.email}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 14 }}>{user.email}</Text>
                 </View>
               </Row>
               <View style={{ gap: 8 }}>
-                <Row style={{ gap: 6, flexWrap: "wrap" }}>
+                <Row style={{ gap: 8, flexWrap: "wrap" }}>
                   <Pill label={roleLabel(user.role)} tone={user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "green" : "blue"} />
                   {user.role === "ADMIN" || user.role === "COUNSELLOR" ? <Pill label={userArea ?? "No LGA yet"} tone={userArea ? "blue" : "amber"} /> : null}
                   <Pill label={user.status} tone={user.status === "ACTIVE" ? "green" : "red"} />
@@ -768,7 +771,7 @@ export default function AdminDashboard() {
                 {canManage && user.status !== "ACTIVE" && user.emailVerifiedAt ? <Button size="sm" title="Reactivate" variant="secondary" loading={isBusy(`status-${user.id}`)} disabled={anyBusy} onPress={() => void setAccountStatus(user, "ACTIVE")} /> : null}
               </Row>
               {picking ? (
-                <View style={{ gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
+                <View style={{ gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
                   <SelectField
                     label={picking.role === "ADMIN" ? "LGA this admin will manage" : "LGA this mentor will belong to"}
                     value={picking.value}
@@ -788,13 +791,13 @@ export default function AdminDashboard() {
               {canManage && user.role === "COUNSELLOR" && user.counsellorProfile ? (
                 <View style={{ gap: 8 }}>
                   <Text style={{ color: colors.ink, fontWeight: "700" }}>Availability · {user.counsellorProfile.availability.replace("_", " ").toLowerCase()}</Text>
-                  <Row style={{ flexWrap: "wrap", gap: 7 }}>
+                  <Row style={{ flexWrap: "wrap", gap: 8 }}>
                     {(["AVAILABLE", "OFFLINE", "ON_LEAVE"] as const).map((value, index) => (
                       <Button size="sm" key={value} title={value === "ON_LEAVE" ? "On leave" : value === "OFFLINE" ? "Offline" : "Available"} variant={index === 0 ? "primary" : index === 1 ? "secondary" : "ghost"} loading={isBusy(`avail-${user.id}`) && user.counsellorProfile?.availability !== value} disabled={anyBusy || user.counsellorProfile?.availability === value} onPress={() => void setCounsellorAvailability(user, value)} />
                     ))}
                   </Row>
                   <Text style={{ color: colors.ink, fontWeight: "700" }}>Manage assigned topics</Text>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                     {topics.filter((topic) => topic.isActive || user.counsellorProfile?.topics.some((item) => item.topic.id === topic.id)).map((topic) => {
                       const assigned = user.counsellorProfile?.topics.some((item) => item.topic.id === topic.id) ?? false;
                       return (
@@ -827,7 +830,7 @@ export default function AdminDashboard() {
           <Card key={item.id} style={adminCardStyle}>
             <Row style={{ gap: 12, alignItems: "flex-start" }}>
               <Avatar name={item.applicant?.displayName || item.applicant?.email} size={44} />
-              <View style={{ flex: 1, gap: 3 }}>
+              <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.applicant?.displayName || item.inviteeName || "New mentor"}</Text>
                 <Text style={{ color: colors.muted, fontSize: 12 }}>{item.applicant?.email}{item.phoneNumber ? ` · WhatsApp +${item.phoneNumber}` : ""}</Text>
                 <Text style={{ color: colors.muted, fontSize: 12 }}>Invited by {item.invitedBy?.displayName || item.invitedBy?.email || "a mentor"}{item.acceptedAt ? ` · accepted ${formatDisplayDate(item.acceptedAt)}` : ""}</Text>
@@ -1020,7 +1023,7 @@ export default function AdminDashboard() {
         {!isSuperAdmin ? (
           <Card style={{ ...adminCardStyle, flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: colors.brandSurface }}>
             <IconBadge icon="lock-closed-outline" size={32} />
-            <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>Only the Super Admin (Dabyles) adds an LGA, switches a whole LGA on or off, or removes one.{serviceAreas.length && serviceAreas.every((a) => a.lgaActive === false) ? " Your LGA is switched off at the moment, so members can’t sign up there yet." : ""}</Text>
+            <Text style={{ color: colors.ink, flex: 1, fontSize: 14, lineHeight: 20 }}>Only the Super Admin (Dabyles) adds an LGA, switches a whole LGA on or off, or removes one.{serviceAreas.length && serviceAreas.every((a) => a.lgaActive === false) ? " Your LGA is switched off at the moment, so members can’t sign up there yet." : ""}</Text>
           </Card>
         ) : null}
         <View onLayout={(event: LayoutChangeEvent) => { areaFormY.current = event.nativeEvent.layout.y; }}>
@@ -1063,7 +1066,7 @@ export default function AdminDashboard() {
               return (
                 <Card key={key} style={adminCardStyle}>
                   <Row style={{ justifyContent: "space-between" }}>
-                    <View style={{ flex: 1, gap: 3 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
                       <Text style={{ color: colors.ink, fontWeight: "800" }}>{group.lga}</Text>
                       <Text style={{ color: colors.muted, fontSize: 12 }}>{group.state} · {lgaOn ? "LGA switched on" : "LGA switched off"} · {enabled} of {group.items.length} LCDAs enabled</Text>
                     </View>
@@ -1078,7 +1081,7 @@ export default function AdminDashboard() {
                     </> : null}
                   </Row>
                   {open ? group.items.filter((i) => !term || group.lga.toLowerCase().includes(term) || i.lcda.toLowerCase().includes(term)).map((area) => (
-                    <View key={area.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider }}>
+                    <View key={area.id} style={{ gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.divider }}>
                       <Row style={{ justifyContent: "space-between" }}>
                         <Text style={{ color: colors.ink, fontWeight: "700", flex: 1 }}>{area.lcda}</Text>
                         <Pill label={area.isActive ? "Available" : "Disabled"} tone={area.isActive ? "green" : "red"} />
@@ -1115,14 +1118,14 @@ export default function AdminDashboard() {
           <Card key={log.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{mentorWording(log.action.replaceAll("_", " "))}</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>{log.actor?.displayName || log.actor?.email || "System"} · {mentorWording(log.entityType)}{log.entityId ? ` · ${log.entityId}` : ""}</Text>
-            <Text style={{ color: colors.muted, fontSize: 11 }}>{new Date(log.createdAt).toLocaleString()}</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>{new Date(log.createdAt).toLocaleString()}</Text>
           </Card>
         ))}
         {renderSectionToggle("auditLogs", auditLogs.length)}
         {!auditLogs.length && !loading ? emptyCard("No administrative actions have been recorded yet.") : null}
         </> : null}
 
-        <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 17 }}>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
           Sensitive member wellbeing entries are not exposed in this dashboard. Discussion access is restricted to the member, their assigned mentor and authorised administrators.
         </Text>
       </Screen>

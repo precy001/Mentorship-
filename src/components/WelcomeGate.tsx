@@ -67,9 +67,9 @@ export function WelcomeGate() {
         <View accessibilityViewIsModal style={{ backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: "92%", overflow: "hidden" }}>
           <ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }} bounces={false}>
             <Image source={require("../../assets/welcome/mentor-session.jpg")} accessibilityIgnoresInvertColors accessibilityLabel="A mentor talking with a small group in a bright office" style={{ width: "100%", aspectRatio: 1000 / 667 }} resizeMode="cover" />
-            <View style={{ padding: 22, gap: 14 }}>
-              <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.6 }}>Welcome to Mentorship+, {first}.</Text>
-              <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 22 }}>{intro}</Text>
+            <View style={{ padding: 24, gap: 16 }}>
+              <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: "800", letterSpacing: -0.6 }}>Welcome to Mentorship+, {first}.</Text>
+              <Text style={{ color: colors.muted, fontSize: 16, lineHeight: 24 }}>{intro}</Text>
               <View style={{ gap: 12, marginTop: 4 }}>
                 {steps.map(step => (
                   <View key={step.title} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
@@ -77,13 +77,13 @@ export function WelcomeGate() {
                       <Ionicons name={step.icon} size={20} color={colors.primary} />
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>{step.title}</Text>
-                      <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>{step.body}</Text>
+                      <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>{step.title}</Text>
+                      <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>{step.body}</Text>
                     </View>
                   </View>
                 ))}
               </View>
-              <View style={{ gap: 10, marginTop: 8 }}>
+              <View style={{ gap: 12, marginTop: 8 }}>
                 {isMember ? (
                   <>
                     <Button title="Explore resources" icon="compass-outline" onPress={() => done("/(student)/explore")} />

@@ -11,7 +11,7 @@ import { AppState } from "react-native";
  *
  * A link that launches the app from closed (`initial`) becomes the first screen directly and is not delayed.
  */
-const SETTLE_MS = 300;
+const SETTLE_MS = 500;
 
 function whenForeground(): Promise<void> {
   if (AppState.currentState === "active") return Promise.resolve();

@@ -26,12 +26,12 @@ export function RescheduleForm({ startsAt, endsAt, busy, onSubmit, onClose }: { 
 
   return (
     <Card style={{ gap: 12, backgroundColor: colors.brandSurface, borderColor: colors.brandBorder }}>
-      <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>Choose a new time</Text>
+      <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>Choose a new time</Text>
       <DatePickerField label="New date" value={date} onChange={setDate} minDate={toDateString(tomorrow)} maxDate={`${new Date().getFullYear() + 2}-12-31`} required />
       <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {SLOTS.map(value => <Chip key={value} label={labelFor(value)} accessibilityRole="radio" selected={slot === value} onPress={() => setSlot(value)} />)}
       </View>
-      {valid ? <Text style={{ color: colors.muted, fontSize: 13 }}>New time: {formatTimeRange(start.toISOString(), end.toISOString())}. The other person will be asked to confirm it.</Text> : null}
+      {valid ? <Text style={{ color: colors.muted, fontSize: 14 }}>New time: {formatTimeRange(start.toISOString(), end.toISOString())}. The other person will be asked to confirm it.</Text> : null}
       <ButtonRow>
         <Button grow title="Send new time" loading={busy} disabled={!valid || busy} onPress={() => onSubmit(start.toISOString(), end.toISOString())} />
         <Button grow title="Close" variant="secondary" disabled={busy} onPress={onClose} />

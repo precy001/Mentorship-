@@ -19,12 +19,16 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { colors, layout, radii, shadows, spacing, themed } from "@/src/lib/theme";
+import { colors, layout, radii, shadows, spacing, themed, type } from "@/src/lib/theme";
 import { initialOf, type Tone } from "@/src/lib/format";
+import { AmbientBackdrop, AmbientGlow } from "@/src/components/Ambient";
 
 export type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 /* ------------------------------------------------------------------ Screen */
+
+/** How far the first card under a full-bleed hero rides up over the hero's lower edge. */
+export const HERO_OVERLAP = spacing.xxl;
 
 export function Screen({
   children,
@@ -36,6 +40,7 @@ export function Screen({
   onRefresh,
   refreshing = false,
   dockedFooter = false,
+  hero,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
@@ -55,20 +60,32 @@ export function Screen({
    * the keyboard height again (doing both left a keyboard-sized empty gap above the bar on iPhone).
    */
   dockedFooter?: boolean;
+  /**
+   * A full-bleed hero (see Hero.tsx) drawn edge to edge at the very top, under the status bar. The page's first
+   * card then overlaps the hero's lower edge, so the two read as layers.
+   */
+  hero?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const padding = {
-    paddingTop: spacing.lg,
+    paddingTop: hero ? 0 : spacing.lg,
     // Tab screens end at the top of the docked tab bar, which already accounts for the bottom inset.
     paddingBottom: dockedFooter ? spacing.md : tabBar ? 32 : 40 + insets.bottom,
   };
   // The strip behind the status bar (clock, battery) stays solid: content scrolls below it, not underneath it.
-  const topInset = safeTop ? insets.top : 0;
+  // With a hero the hero itself runs up under the status bar, and a strip in the hero's colour stays on top.
+  const topInset = safeTop && !hero ? insets.top : 0;
+  const body = hero ? (
+    <>
+      {hero}
+      <View style={[styles.screen, styles.screenLayer, { paddingTop: 0, marginTop: -HERO_OVERLAP }, style]}>{children}</View>
+    </>
+  ) : children;
   const content = scroll ? (
     <ScrollView
       ref={scrollRef}
-      style={styles.scroll}
-      contentContainerStyle={[styles.screen, padding, style]}
+      style={styles.scrollLayer}
+      contentContainerStyle={hero ? { paddingBottom: padding.paddingBottom } : [styles.screen, styles.screenLayer, padding, style]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       automaticallyAdjustKeyboardInsets={!dockedFooter}
@@ -84,12 +101,20 @@ export function Screen({
         ) : undefined
       }
     >
-      {children}
+      {body}
     </ScrollView>
+  ) : hero ? (
+    <View style={{ flex: 1 }}>{body}</View>
   ) : (
-    <View style={[styles.screen, padding, { flex: 1 }, style]}>{children}</View>
+    <View style={[styles.screen, styles.screenLayer, padding, { flex: 1 }, style]}>{children}</View>
   );
-  const framed = <View style={[styles.scroll, { paddingTop: topInset }]}>{content}</View>;
+  const framed = (
+    <View style={[styles.scroll, { paddingTop: topInset }]}>
+      <AmbientBackdrop />
+      {content}
+      {hero && safeTop ? <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: insets.top, backgroundColor: colors.heroBg }} /> : null}
+    </View>
+  );
   // Android draws edge to edge (mandatory from Android 16), so the system no longer shrinks the app when the
   // keyboard opens: the screen makes room itself, and the scroll view then keeps the field being typed in visible.
   // iPhone uses automaticallyAdjustKeyboardInsets above. A screen with a docked bar (the chat) handles it itself.
@@ -122,11 +147,11 @@ export function Heading({
   small?: boolean;
 }) {
   return (
-    <View style={[styles.headingWrap, small && { gap: 4, marginBottom: 0 }]}>
+    <View style={[styles.headingWrap, small && { gap: spacing.xs, marginBottom: 0 }]}>
       <Text accessibilityRole="header" style={[styles.heading, small && styles.headingSmall]}>
         {title}
       </Text>
-      {subtitle ? <Text style={[styles.subtitle, small && { fontSize: 13, lineHeight: 19 }]}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -146,7 +171,9 @@ export function SectionHeader({
   right?: React.ReactNode;
 }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
+    // Extra space above a section title (24 in all, against 16 between the items inside a section) so sections
+    // read as groups.
+    <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.md, marginTop: spacing.sm }}>
       <View style={{ flex: 1 }}>
         <Heading title={title} subtitle={subtitle} small />
       </View>
@@ -159,7 +186,7 @@ export function SectionHeader({
           hitSlop={8}
           style={{ minHeight: layout.minTouchTarget - 8, justifyContent: "center" }}
         >
-          <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 13 }}>{actionLabel}</Text>
+          <Text style={{ ...type.calloutStrong, fontWeight: "800", color: colors.primary }}>{actionLabel}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -186,7 +213,7 @@ export function BackLink({ label = "Back", onPress }: { label?: string; onPress?
       })}
     >
       <Ionicons name="chevron-back" size={22} color={colors.primary} />
-      <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 15 }}>{label}</Text>
+      <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 16 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -246,12 +273,16 @@ export function HeroCard({
   const bg = tone === "navy" ? colors.navy : colors.primary;
   return (
     <View style={[styles.hero, { backgroundColor: bg, borderColor: bg }, style]}>
+      {/* Ambient light: a soft glow in one corner, clipped to the card's rounded shape. */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radii.xl, overflow: "hidden" }]}>
+        <AmbientGlow color={tone === "navy" ? colors.glowPrimary : colors.glowSecondary} size={260} opacity={0.45} style={{ right: -110, top: -120 }} />
+      </View>
       {icon ? (
         <View style={styles.heroIcon}>
           <Ionicons name={icon} size={22} color={colors.white} />
         </View>
       ) : null}
-      {eyebrow ? <Text style={{ color: colors.mint, fontWeight: "700", fontSize: 13 }}>{eyebrow}</Text> : null}
+      {eyebrow ? <Text style={{ ...type.calloutStrong, color: colors.mint }}>{eyebrow}</Text> : null}
       <Text accessibilityRole="header" style={styles.heroTitle}>
         {title}
       </Text>
@@ -288,8 +319,8 @@ export function Pill({ label, tone = "blue" }: { label: string; tone?: Tone }) {
 export function UnreadBadge({ count }: { count?: number | null }) {
   if (!count) return null;
   return (
-    <View accessibilityLabel={`${count} unread`} style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ color: colors.white, fontSize: 11, fontWeight: "800" }}>{count > 99 ? "99+" : count}</Text>
+    <View accessibilityLabel={`${count} unread`} style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 8, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: colors.white, fontSize: 12, fontWeight: "800" }}>{count > 99 ? "99+" : count}</Text>
     </View>
   );
 }
@@ -346,9 +377,9 @@ export function Avatar({ name, uri, size = 48 }: { name?: string | null; uri?: s
 
 export function LoadingBlock({ label = "Loading…" }: { label?: string }) {
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ alignItems: "center", gap: 10, paddingVertical: 32 }}>
+    <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ alignItems: "center", gap: 12, paddingVertical: 32 }}>
       <ActivityIndicator color={colors.primary} />
-      <Text style={{ color: colors.muted, fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: colors.muted, fontSize: 14 }}>{label}</Text>
     </View>
   );
 }
@@ -370,7 +401,7 @@ export function EmptyState({
     <View style={styles.empty}>
       <IconBadge icon={icon} tone="brand" size={52} />
       <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, textAlign: "center" }}>{title}</Text>
-      {message ? <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20, textAlign: "center", maxWidth: 300 }}>{message}</Text> : null}
+      {message ? <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: "center", maxWidth: 300 }}>{message}</Text> : null}
       {actionLabel && onAction ? <Button title={actionLabel} onPress={onAction} variant="secondary" size="sm" /> : null}
     </View>
   );
@@ -389,11 +420,11 @@ export function ErrorState({
 }) {
   return (
     <View accessibilityRole="alert" style={styles.errorBox}>
-      <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
         <Ionicons name="alert-circle" size={22} color={colors.error} style={{ marginTop: 1 }} />
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={{ color: colors.error, fontWeight: "800", fontSize: 15 }}>{title}</Text>
-          {message ? <Text style={{ color: colors.ink, fontSize: 13, lineHeight: 19 }}>{message}</Text> : null}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={{ color: colors.error, fontWeight: "800", fontSize: 16 }}>{title}</Text>
+          {message ? <Text style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{message}</Text> : null}
         </View>
       </View>
       {onRetry ? <Button title="Try again" variant="secondary" size="sm" loading={retrying} onPress={onRetry} /> : null}
@@ -457,7 +488,7 @@ export function Button({
     >
       <View style={styles.buttonContent}>
         {loading ? <ActivityIndicator size="small" color={solid ? colors.white : colors.primary} /> : icon ? <Ionicons name={icon} size={size === "sm" ? 16 : 18} color={textColor} /> : null}
-        <Text style={[styles.buttonText, size === "sm" && { fontSize: 13 }, { color: textColor }]}>{title}</Text>
+        <Text style={[styles.buttonText, size === "sm" && { fontSize: 14 }, { color: textColor }]}>{title}</Text>
       </View>
     </Pressable>
   );
@@ -465,7 +496,7 @@ export function Button({
 
 /** Lays out several buttons side by side, wrapping onto a new line on narrow screens. */
 export function ButtonRow({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  return <View style={[{ flexDirection: "row", flexWrap: "wrap", gap: 10 }, style]}>{children}</View>;
+  return <View style={[{ flexDirection: "row", flexWrap: "wrap", gap: 12 }, style]}>{children}</View>;
 }
 
 /* ------------------------------------------------------------------ selection controls */
@@ -504,10 +535,10 @@ export function Chip({
     >
       {icon ? <Ionicons name={icon} size={16} color={selected ? colors.white : colors.muted} /> : null}
       {selected && !icon && accessibilityRole !== "tab" ? <Ionicons name="checkmark" size={15} color={colors.white} /> : null}
-      <Text style={{ color: selected ? colors.white : colors.ink, fontWeight: "700", fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: selected ? colors.white : colors.ink, fontWeight: "700", fontSize: 14 }}>{label}</Text>
       {count ? (
         <View style={[styles.chipCount, selected && { backgroundColor: "rgba(255,255,255,0.28)" }]}>
-          <Text style={{ color: selected ? colors.white : colors.primaryDark, fontSize: 11, fontWeight: "800" }}>{count}</Text>
+          <Text style={{ color: selected ? colors.white : colors.primaryDark, fontSize: 12, fontWeight: "800" }}>{count}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -537,9 +568,9 @@ export function OptionCard({
       onPress={onPress}
       style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && { opacity: 0.88 }, disabled && { opacity: 0.5 }]}
     >
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>{title}</Text>
-        {description ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>{description}</Text> : null}
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>{title}</Text>
+        {description ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{description}</Text> : null}
       </View>
       <View style={[styles.radio, selected && { borderColor: colors.primary, backgroundColor: colors.primary }]}>
         {selected ? <Ionicons name="checkmark" size={14} color={colors.white} /> : null}
@@ -574,7 +605,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(option.value)}
             style={[styles.segment, active && styles.segmentActive, disabled && { opacity: 0.55 }]}
           >
-            <Text style={{ color: active ? colors.primaryDark : colors.muted, fontWeight: active ? "800" : "700", fontSize: 13 }}>{option.label}</Text>
+            <Text style={{ color: active ? colors.primaryDark : colors.muted, fontWeight: active ? "800" : "700", fontSize: 14 }}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -642,8 +673,8 @@ export function ListRow({
     >
       <IconBadge icon={icon} tone={tone} size={42} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: tone === "red" ? colors.error : colors.ink, fontWeight: "800", fontSize: 15 }}>{title}</Text>
-        {subtitle ? <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>{subtitle}</Text> : null}
+        <Text style={{ color: tone === "red" ? colors.error : colors.ink, fontWeight: "800", fontSize: 16 }}>{title}</Text>
+        {subtitle ? <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>{subtitle}</Text> : null}
       </View>
       {badge ? <Pill label={badge} tone="blue" /> : null}
       <Ionicons name="chevron-forward" size={18} color={colors.mutedLight} />
@@ -661,7 +692,7 @@ export function InfoRow({ icon, label, value }: { icon?: IconName; label: string
   return (
     <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 36 }}>
       {icon ? <Ionicons name={icon} size={18} color={colors.muted} /> : null}
-      <Text style={{ color: colors.muted, fontSize: 13, width: 82 }}>{label}</Text>
+      <Text style={{ color: colors.muted, fontSize: 14, width: 82 }}>{label}</Text>
       <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "700", flex: 1 }}>{value}</Text>
     </View>
   );
@@ -691,9 +722,9 @@ export function StatTile({
     >
       {icon ? <IconBadge icon={icon} tone={tone} size={36} /> : null}
       <View style={{ gap: 1 }}>
-        <Text style={{ color: colors.ink, fontSize: 24, lineHeight: 29, fontWeight: "900", letterSpacing: -0.5 }}>{value}</Text>
+        <Text style={{ color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: "900", letterSpacing: -0.5 }}>{value}</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{label}</Text>
-        {hint ? <Text style={{ color: colors.muted, fontSize: 11 }}>{hint}</Text> : null}
+        {hint ? <Text style={{ color: colors.muted, fontSize: 12 }}>{hint}</Text> : null}
       </View>
     </View>
   );
@@ -866,7 +897,7 @@ export function SearchField({
 export function StepProgress({ step, total, label }: { step: number; total: number; label: string }) {
   return (
     <View accessible accessibilityLabel={`Step ${step} of ${total}. ${label}`} style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", gap: 6 }}>
+      <View style={{ flexDirection: "row", gap: 8 }}>
         {Array.from({ length: total }, (_, index) => (
           <View key={index} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: index < step ? colors.primary : colors.line }} />
         ))}
@@ -884,79 +915,79 @@ export function Row({ children, style }: { children: React.ReactNode; style?: Vi
 
 export const styles = themed(() => StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
+  // The scroll area is clear so the ambient light behind it shows; the frame underneath carries the page colour.
+  scrollLayer: { flex: 1, backgroundColor: "transparent" },
+  screenLayer: { backgroundColor: "transparent" },
   screen: {
     paddingHorizontal: spacing.xl,
-    gap: 18,
+    gap: spacing.lg,
     backgroundColor: colors.bg,
     width: "100%",
     maxWidth: layout.maxContentWidth,
     alignSelf: "center",
   },
-  headingWrap: { gap: 7, marginBottom: 3 },
-  heading: {
-    fontSize: 30,
-    lineHeight: 37,
-    fontWeight: "800",
-    color: colors.ink,
-    letterSpacing: -0.95,
-  },
-  headingSmall: { fontSize: 19, lineHeight: 25, letterSpacing: -0.3 },
-  subtitle: { fontSize: 14, lineHeight: 21, color: colors.muted },
+  // Hierarchy: one title per screen (title1), section titles a clear step down (title3), quiet subtitles (callout).
+  headingWrap: { gap: spacing.sm, marginBottom: spacing.xs },
+  heading: { ...type.title1, color: colors.ink },
+  headingSmall: { ...type.title3 },
+  subtitle: { ...type.callout, color: colors.muted },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 22,
-    padding: 18,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     gap: spacing.md,
     ...shadows.card,
   },
   hero: {
-    borderRadius: 24,
-    padding: 22,
-    gap: 10,
+    borderRadius: radii.xl,
+    padding: spacing.xl,
+    gap: spacing.md,
     borderWidth: 1,
     ...shadows.raised,
   },
   heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.14)",
+    width: 48,
+    height: 48,
+    borderRadius: radii.lg,
+    backgroundColor: colors.glassOnHero,
+    borderWidth: 1,
+    borderColor: colors.glassEdge,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 4,
+    marginBottom: spacing.xs,
   },
-  heroTitle: { color: colors.white, fontSize: 22, lineHeight: 29, fontWeight: "800", letterSpacing: -0.4 },
-  heroBody: { color: colors.onDark, fontSize: 14, lineHeight: 21 },
+  heroTitle: { ...type.title2, color: colors.white },
+  heroBody: { ...type.callout, color: colors.onDark },
   button: {
-    minHeight: 52,
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: 16,
+    minHeight: 56,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg,
+    borderRadius: radii.lg,
     alignItems: "center",
     justifyContent: "center",
   },
-  buttonSmall: { minHeight: layout.minTouchTarget, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14 },
+  buttonSmall: { minHeight: layout.minTouchTarget, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: radii.md },
   primary: {
     backgroundColor: colors.primary,
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.24,
+    shadowRadius: 12,
+    elevation: 4,
   },
   secondary: { backgroundColor: colors.secondaryButtonBg, borderWidth: 1, borderColor: colors.brandBorder },
   ghost: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.line },
   danger: { backgroundColor: colors.dangerSolid },
   dangerSoft: { backgroundColor: colors.errorBg, borderWidth: 1, borderColor: colors.errorSoftBorder },
-  buttonContent: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  buttonText: { fontWeight: "800", fontSize: 15, letterSpacing: 0.1, textAlign: "center" },
+  buttonContent: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm },
+  buttonText: { ...type.bodyStrong, fontWeight: "800", letterSpacing: 0.1, textAlign: "center" },
   disabled: { opacity: 0.45 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   chip: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: 14,
+    minHeight: layout.minTouchTarget - spacing.sm,
+    paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.line,
@@ -964,14 +995,14 @@ export const styles = themed(() => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: spacing.sm,
   },
   chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipCount: {
     minWidth: 20,
     height: 20,
     borderRadius: 10,
-    paddingHorizontal: 6,
+    paddingHorizontal: spacing.xs,
     backgroundColor: colors.accentTint,
     alignItems: "center",
     justifyContent: "center",
@@ -979,10 +1010,10 @@ export const styles = themed(() => StyleSheet.create({
   option: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
     minHeight: 56,
-    padding: 14,
-    borderRadius: 16,
+    padding: spacing.lg,
+    borderRadius: radii.lg,
     borderWidth: 1.5,
     borderColor: colors.line,
     backgroundColor: colors.surface,
@@ -997,64 +1028,64 @@ export const styles = themed(() => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  segmented: { flexDirection: "row", backgroundColor: colors.surfaceSecondary, borderRadius: 16, padding: 4, gap: 4 },
-  segment: { flex: 1, minHeight: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  segmented: { flexDirection: "row", backgroundColor: colors.surfaceSecondary, borderRadius: radii.lg, padding: spacing.xs, gap: spacing.xs },
+  segment: { flex: 1, minHeight: 40, borderRadius: radii.md, alignItems: "center", justifyContent: "center", paddingHorizontal: spacing.sm },
   segmentActive: { backgroundColor: colors.surface, ...shadows.card },
-  listRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, minHeight: 68 },
+  listRow: { flexDirection: "row", alignItems: "center", gap: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 72 },
   stat: {
     flexGrow: 1,
     flexBasis: "46%",
-    minWidth: 130,
+    minWidth: 128,
     backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 14,
-    gap: 10,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
+    gap: spacing.md,
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },
   empty: {
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 28,
-    paddingHorizontal: 20,
+    gap: spacing.md,
+    paddingVertical: spacing.xxl,
+    paddingHorizontal: spacing.xl,
     backgroundColor: colors.surface,
-    borderRadius: 22,
+    borderRadius: radii.xl,
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },
   errorBox: {
-    gap: 12,
-    padding: 16,
-    borderRadius: 18,
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radii.lg,
     backgroundColor: colors.errorBg,
     borderWidth: 1,
     borderColor: colors.errorBorder,
   },
-  fieldWrap: { gap: 7, marginBottom: spacing.xs },
-  label: { fontSize: 13, fontWeight: "700", color: colors.ink },
+  fieldWrap: { gap: spacing.sm, marginBottom: spacing.xs },
+  label: { ...type.calloutStrong, color: colors.ink },
   inputBox: {
-    minHeight: 54,
-    borderRadius: 16,
+    minHeight: 56,
+    borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.inputBorder,
     backgroundColor: colors.inputBg,
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.lg,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: spacing.md,
   },
   inputFocused: { borderColor: colors.primary, borderWidth: 1.5, backgroundColor: colors.surface },
-  inputText: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 14, minHeight: 52 },
+  inputText: { flex: 1, fontSize: type.body.fontSize, color: colors.ink, paddingVertical: spacing.md, minHeight: 48 },
   multilineText: { minHeight: 104, textAlignVertical: "top" },
   inputError: { borderColor: colors.error, backgroundColor: colors.errorInputBg },
   inputDisabled: { opacity: 0.6 },
   required: { color: colors.error, fontWeight: "800" },
   optional: { color: colors.muted, fontWeight: "500" },
-  errorText: { color: colors.error, fontSize: 12, lineHeight: 17, fontWeight: "600" },
-  helperText: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  pill: { alignSelf: "flex-start", paddingHorizontal: 11, paddingVertical: 6, borderRadius: radii.pill },
-  pillText: { fontSize: 11, fontWeight: "700", letterSpacing: 0.15 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  errorText: { ...type.caption, color: colors.error, fontWeight: "600" },
+  helperText: { ...type.caption, fontWeight: "400", color: colors.muted },
+  pill: { alignSelf: "flex-start", paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radii.pill },
+  pillText: { ...type.caption, fontWeight: "700", letterSpacing: 0.15 },
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
 }));
 
 // For screens with a bar docked above the keyboard (the chat's message box). "padding" on both platforms: on

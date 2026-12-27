@@ -44,8 +44,8 @@ export function AcceptanceCheckbox({ checked, onToggle, text, links, error, disa
 }) {
   const toggle = () => { if (!disabled) onToggle(); };
   return (
-    <View style={{ gap: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
         <Pressable
           accessibilityRole="checkbox"
           accessibilityLabel={text}
@@ -62,7 +62,7 @@ export function AcceptanceCheckbox({ checked, onToggle, text, links, error, disa
             {checked ? <Ionicons name="checkmark" size={16} color={colors.white} /> : null}
           </View>
         </Pressable>
-        <Text onPress={toggle} style={{ flex: 1, color: colors.ink, fontSize: 14, lineHeight: 21 }}>
+        <Text onPress={toggle} style={{ flex: 1, color: colors.ink, fontSize: 14, lineHeight: 20 }}>
           {segments(text, links).map((part, i) => part.part !== undefined ? (
             <Text
               key={i}
@@ -75,7 +75,7 @@ export function AcceptanceCheckbox({ checked, onToggle, text, links, error, disa
           ) : <Text key={i}>{part.text}</Text>)}
         </Text>
       </View>
-      {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600", marginLeft: 34 }}>{error}</Text> : null}
+      {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600", marginLeft: 32 }}>{error}</Text> : null}
     </View>
   );
 }

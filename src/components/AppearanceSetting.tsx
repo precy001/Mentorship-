@@ -13,7 +13,7 @@ export function AppearanceSetting({ style }: { style?: object }) {
         <IconBadge icon={scheme === "dark" ? "moon-outline" : "sunny-outline"} size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text accessibilityRole="header" style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>Appearance</Text>
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
             {preference === "system" ? `Following your phone (${scheme === "dark" ? "dark" : "light"} now).` : `Always ${THEME_LABELS[preference].toLowerCase()}.`}
           </Text>
         </View>

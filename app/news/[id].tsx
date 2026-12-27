@@ -53,12 +53,12 @@ export default function NewsPostScreen() {
     <Screen>
       {back}
       {post.imageUrl ? <SmartImage uri={post.imageUrl} accessibilityLabel="" /> : null}
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: 12 }}>
         {post.pinned ? <View style={{ flexDirection: "row" }}><Pill label="Pinned" tone="purple" /></View> : null}
-        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.5 }}>{post.title}</Text>
-        <Text style={{ color: colors.muted, fontSize: 13 }}>Mentorship+ team · {formatDateTime(post.publishedAt)}{edited ? " · edited" : ""}</Text>
+        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: "800", letterSpacing: -0.5 }}>{post.title}</Text>
+        <Text style={{ color: colors.muted, fontSize: 14 }}>Mentorship+ team · {formatDateTime(post.publishedAt)}{edited ? " · edited" : ""}</Text>
       </View>
-      <Text selectable style={{ color: colors.ink, fontSize: 16, lineHeight: 25 }}>{post.body}</Text>
+      <Text selectable style={{ color: colors.ink, fontSize: 16, lineHeight: 24 }}>{post.body}</Text>
       {post.linkUrl ? <Button title="Read more" icon="open-outline" onPress={() => void openLink(post.linkUrl as string)} /> : null}
       <Button title="Share" icon="share-social-outline" variant="secondary" onPress={() => void share()} />
     </Screen>

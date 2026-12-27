@@ -118,15 +118,15 @@ export default function AuthScreen() {
           accessibilityElementsHidden
           importantForAccessibility="no"
         />
-        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 28, fontWeight: "800", letterSpacing: -0.8, textAlign: "center" }}>
+        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 32, lineHeight: 40, fontWeight: "800", letterSpacing: -0.8, textAlign: "center" }}>
           {mode === "signin" ? "Welcome back" : "Create your account"}
         </Text>
-        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: "center" }}>
+        <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: "center" }}>
           {mode === "signin" ? "Sign in to continue to your account." : "Let’s get your Mentorship+ journey started."}
         </Text>
       </View>
 
-      <View style={{ marginBottom: 20 }}>
+      <View style={{ marginBottom: 24 }}>
         <Segmented
           value={mode}
           disabled={busy}
@@ -136,7 +136,7 @@ export default function AuthScreen() {
       </View>
 
       {mode === "signin" ? (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 8 }}>
           <Field
             label="Email address"
             icon="mail-outline"
@@ -166,7 +166,7 @@ export default function AuthScreen() {
             error={errors.password}
             editable={!busy}
           />
-          <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 4, marginBottom: 14 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 4, marginBottom: 16 }}>
             <Button title="Forgot password?" variant="ghost" size="sm" style={{ borderWidth: 0, paddingHorizontal: 4 }} disabled={busy} onPress={() => router.push("/forgot-password")} />
             <Button
               title={resending ? "Sending link…" : "Resend verification email"}
@@ -179,7 +179,7 @@ export default function AuthScreen() {
           </View>
           <Button title={busy ? "Please wait…" : "Sign in"} loading={busy} onPress={() => void submit()} />
           {slow ? (
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center" }}>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: "center" }}>
               Connecting to the server… The first sign-in after a quiet spell can take up to a minute.
             </Text>
           ) : null}
@@ -187,13 +187,13 @@ export default function AuthScreen() {
       ) : (
         <View style={{ gap: 16 }}>
           <Card style={{ gap: 16 }}>
-            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>Registration takes two short steps</Text>
+            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>Registration takes two short steps</Text>
             {SIGNUP_STEPS.map((step) => (
               <View key={step.title} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
                 <IconBadge icon={step.icon} size={40} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 14 }}>{step.title}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>{step.body}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>{step.body}</Text>
                 </View>
               </View>
             ))}
@@ -203,18 +203,18 @@ export default function AuthScreen() {
       )}
 
       <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 4, marginTop: 24 }}>
-        <Text style={{ color: colors.muted, fontSize: 13 }}>{mode === "signin" ? "Don't have an account?" : "Already have an account?"}</Text>
+        <Text style={{ color: colors.muted, fontSize: 14 }}>{mode === "signin" ? "Don't have an account?" : "Already have an account?"}</Text>
         <Button
           title={mode === "signin" ? "Create one" : "Sign in"}
           variant="ghost"
           size="sm"
-          style={{ borderWidth: 0, paddingHorizontal: 6 }}
+          style={{ borderWidth: 0, paddingHorizontal: 8 }}
           disabled={busy}
           onPress={() => { setMode(mode === "signin" ? "signup" : "signin"); setErrors({}); }}
         />
       </View>
 
-      <Text style={{ marginTop: "auto", paddingTop: 20, color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: "center" }}>
+      <Text style={{ marginTop: "auto", paddingTop: 24, color: colors.muted, fontSize: 12, lineHeight: 16, textAlign: "center" }}>
         Your account is protected by secure server-side authentication.
       </Text>
     </Screen>

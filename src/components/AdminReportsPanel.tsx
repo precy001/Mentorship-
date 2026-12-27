@@ -84,7 +84,7 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
   const mentors = allMentors ? report.mentors : report.mentors.slice(0, MENTORS_FIRST);
 
   return (
-    <View style={{ gap: 14, opacity: loading ? 0.6 : 1 }}>
+    <View style={{ gap: 16, opacity: loading ? 0.6 : 1 }}>
       {lgaOptions ? (
         <SelectField label="LGA" value={areaValue} options={[{ label: "Every LGA and state", value: "" }, ...lgaOptions]} onChange={setAreaValue} disabled={disabled || loading} />
       ) : fixedArea ? <Text style={{ color: colors.muted, fontSize: 12 }}>{lgaLabel(fixedArea, true)} only.</Text> : null}
@@ -104,12 +104,12 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       {/* ------------------------------------------------ mentor feedback on mentees */}
       <Card style={{ ...cardStyle, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>Mentor feedback on mentees</Text>
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Written by mentors after each completed session. Mentees don’t see it.</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Written by mentors after each completed session. Mentees don’t see it.</Text>
         {(Object.keys(MENTEE_PROGRESS_LABELS) as MenteeProgress[]).map((key) => (
           <View key={key} accessible accessibilityLabel={`${MENTEE_PROGRESS_LABELS[key]}: ${fb.byProgress[key]}`} style={{ gap: 4 }}>
             <Row style={{ justifyContent: "space-between" }}>
-              <Text style={{ color: colors.ink, fontSize: 13 }}>{MENTEE_PROGRESS_LABELS[key]}</Text>
-              <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "800" }}>{fb.byProgress[key]}</Text>
+              <Text style={{ color: colors.ink, fontSize: 14 }}>{MENTEE_PROGRESS_LABELS[key]}</Text>
+              <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "800" }}>{fb.byProgress[key]}</Text>
             </Row>
             <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.surfaceSecondary, overflow: "hidden" }}>
               <View style={{ width: `${(fb.byProgress[key] / progressMax) * 100}%`, height: 8, borderRadius: 4, backgroundColor: PROGRESS_TONE[key].bar }} />
@@ -129,11 +129,11 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
             <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.member}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>By {item.mentor} · {item.session.title} · {formatDateTime(item.createdAt)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>By {item.mentor} · {item.session.title} · {formatDateTime(item.createdAt)}</Text>
               </View>
               <Pill label={MENTEE_PROGRESS_LABELS[item.progress]} tone={PROGRESS_TONE[item.progress].pill} />
             </Row>
-            <Row style={{ gap: 6 }}>
+            <Row style={{ gap: 8 }}>
               <View accessible accessibilityLabel={`Engagement ${item.engagement} of 5`} style={{ flexDirection: "row", gap: 2 }}>
                 {[1, 2, 3, 4, 5].map((n) => <Ionicons key={n} name={n <= item.engagement ? "star" : "star-outline"} size={14} color={n <= item.engagement ? colors.warning : colors.mutedLight} />)}
               </View>
@@ -150,16 +150,16 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       {/* ------------------------------------------------ mentors */}
       <Card style={{ ...cardStyle, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>Mentors</Text>
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
           Members’ ratings of their mentors in this period: {report.memberRatings.approved} approved, {report.memberRatings.pending} awaiting review, {report.memberRatings.rejected} rejected. Only approved ratings count towards averages.
         </Text>
         {report.mentors.length ? mentors.map((mentor, index) => (
-          <View key={mentor.id} style={{ gap: 4, paddingTop: index ? 10 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
+          <View key={mentor.id} style={{ gap: 4, paddingTop: index ? 12 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
             <Row style={{ justifyContent: "space-between" }}>
               <Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }} numberOfLines={1}>{mentor.name}</Text>
               <Text style={{ color: colors.ink, fontWeight: "800" }}>{mentor.overallRating === null ? "No rating" : `★ ${mentor.overallRating.toFixed(1)}`}</Text>
             </Row>
-            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
               {mentor.sessionsCompleted} sessions · {mentor.feedbackGiven} feedback given · {mentor.ratingsInPeriod} new {mentor.ratingsInPeriod === 1 ? "rating" : "ratings"}{mentor.averageInPeriod !== null ? ` (avg ${mentor.averageInPeriod.toFixed(1)})` : ""}
               {mentor.ratingsAwaitingReview ? ` · ${mentor.ratingsAwaitingReview} to review` : ""} · {mentor.overallRatingCount} approved overall
             </Text>
@@ -169,11 +169,11 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       </Card>
 
       {/* ------------------------------------------------ what members wrote */}
-      <Card style={{ ...cardStyle, gap: 10 }}>
+      <Card style={{ ...cardStyle, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>What members said about their mentors</Text>
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Written feedback left with a rating. Ratings still to review are approved or rejected under Mentoring.</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Written feedback left with a rating. Ratings still to review are approved or rejected under Mentoring.</Text>
         {report.memberRatings.recent.length ? report.memberRatings.recent.map((item, index) => (
-          <View key={item.id} style={{ gap: 4, paddingTop: index ? 10 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
+          <View key={item.id} style={{ gap: 4, paddingTop: index ? 12 : 0, borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
             <Row style={{ justifyContent: "space-between" }}>
               <Text style={{ color: colors.ink, fontWeight: "800", flex: 1 }} numberOfLines={1}>{item.score}/5 for {item.mentor}</Text>
               {item.status === "PENDING" ? <Pill label="To review" tone="amber" /> : null}
@@ -185,9 +185,9 @@ export function AdminReportsPanel({ disabled, lgaOptions, fixedArea }: {
       </Card>
 
       {/* ------------------------------------------------ referrals */}
-      <Card style={{ ...cardStyle, gap: 10 }}>
+      <Card style={{ ...cardStyle, gap: 12 }}>
         <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>Refer a friend</Text>
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
           {report.referrals.joined} joined with a referral code in this period{report.referrals.awaitingVerification ? `, ${report.referrals.awaitingVerification} more still to confirm their email` : ""}.
         </Text>
         {report.referrals.topReferrers.map((person, index) => (

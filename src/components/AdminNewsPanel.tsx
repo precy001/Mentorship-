@@ -144,7 +144,7 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
         {lgaOptions ? (
           <SelectField label="Who sees this" value={form.area} options={[{ label: "Everyone, in every LGA", value: "" }, ...lgaOptions]} onChange={(area) => setForm((f) => ({ ...f, area }))} helper="Choose one LGA to post only to people there." disabled={locked} />
         ) : fixedArea ? (
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Posted to members and mentors in {lgaLabel(fixedArea)}.</Text>
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Posted to members and mentors in {lgaLabel(fixedArea)}.</Text>
         ) : null}
         <Field label="Link" optional value={form.linkUrl} onChangeText={(value) => { setForm((f) => ({ ...f, linkUrl: value })); setErrors((e) => ({ ...e, linkUrl: null })); }} placeholder="https://" keyboardType="url" autoCapitalize="none" autoCorrect={false} helper="Shown as a “Read more” button." error={errors.linkUrl} editable={!locked} />
         <Pressable
@@ -153,7 +153,7 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
           accessibilityLabel="Pin to the top of the feed"
           disabled={locked}
           onPress={() => { setForm((f) => ({ ...f, pinned: !f.pinned })); setErrors((e) => ({ ...e, pinned: null })); }}
-          style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}
         >
           <Ionicons name={form.pinned ? "checkbox" : "square-outline"} size={24} color={form.pinned ? colors.primary : colors.mutedLight} />
           <View style={{ flex: 1 }}>
@@ -174,7 +174,7 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
       </Card>
 
       <Row style={{ justifyContent: "space-between" }}>
-        <Text style={{ color: colors.muted, fontSize: 13, flex: 1 }}>{posts.length ? `${posts.filter((p) => p.isPublished).length} published · ${posts.filter((p) => !p.isPublished).length} drafts` : ""}</Text>
+        <Text style={{ color: colors.muted, fontSize: 14, flex: 1 }}>{posts.length ? `${posts.filter((p) => p.isPublished).length} published · ${posts.filter((p) => !p.isPublished).length} drafts` : ""}</Text>
         <Button title="See the feed" icon="eye-outline" variant="secondary" size="sm" onPress={() => router.push("/news")} />
       </Row>
 
@@ -193,14 +193,14 @@ export function AdminNewsPanel({ disabled, onToast, lgaOptions, fixedArea }: {
           <Row style={{ gap: 12, alignItems: "flex-start" }}>
             {post.imageUrl ? <View style={{ width: 64 }}><SmartImage uri={post.imageUrl} aspectRatio={1} radius={12} /></View> : null}
             <View style={{ flex: 1, gap: 4 }}>
-              <Row style={{ flexWrap: "wrap", gap: 6 }}>
+              <Row style={{ flexWrap: "wrap", gap: 8 }}>
                 <Pill label={post.isPublished ? "Published" : "Draft"} tone={post.isPublished ? "green" : "neutral"} />
                 {post.pinned ? <Pill label="Pinned" tone="purple" /> : null}
                 {lgaOptions ? <Pill label={post.lga ? `${post.lga} LGA` : "Every LGA"} tone="blue" /> : null}
               </Row>
               <Text style={{ color: colors.ink, fontWeight: "800" }}>{post.title}</Text>
-              <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>{excerpt(post.body, 140)}</Text>
-              <Text style={{ color: colors.muted, fontSize: 11 }}>
+              <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{excerpt(post.body, 140)}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>
                 {post.isPublished && post.publishedAt ? `Published ${formatDateTime(post.publishedAt)}` : `Last edited ${formatDateTime(post.updatedAt)}`}
                 {post.author?.displayName ? ` · ${post.author.displayName}` : ""}
               </Text>

@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, shadows } from "@/src/lib/theme";
+import { colors, shadows, type } from "@/src/lib/theme";
 import { useApp } from "@/src/context/AppContext";
 import { useTheme } from "@/src/context/ThemeContext";
 
@@ -104,26 +104,27 @@ export default function Welcome() {
     opacity: v,
     transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }],
   });
-  const headline = compact ? 31 : 36;
+  // The display size from the type scale (title1 on short screens), with its line height.
+  const headline = compact ? type.title1.fontSize : type.display.fontSize;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} bounces={false} showsVerticalScrollIndicator={false} overScrollMode="never">
-        <View style={{ flex: 1, width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", paddingHorizontal: 24, paddingTop: insets.top + 14, paddingBottom: Math.max(insets.bottom, 16) + 10 }}>
+        <View style={{ flex: 1, width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", paddingHorizontal: 24, paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
           {/* Brand bar */}
           <View accessibilityRole="header" accessible accessibilityLabel="Mentorship+, space to grow" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               <Image source={require("../assets/guidance-logo.png")} style={{ width: 34, height: 34, borderRadius: 11 }} resizeMode="cover" accessibilityElementsHidden importantForAccessibility="no" />
-              <Text style={{ color: colors.ink, fontSize: 18, fontWeight: "800", letterSpacing: -0.5 }}>Mentorship<Text style={{ color: colors.primary }}>+</Text></Text>
+              <Text style={{ color: colors.ink, fontSize: 18, lineHeight: 24, fontWeight: "800", letterSpacing: -0.5 }}>Mentorship<Text style={{ color: colors.primary }}>+</Text></Text>
             </View>
-            <View style={{ backgroundColor: colors.brandSurface, borderWidth: 1, borderColor: colors.brandBorder, borderRadius: 99, paddingHorizontal: 11, paddingVertical: 5 }}>
+            <View style={{ backgroundColor: colors.brandSurface, borderWidth: 1, borderColor: colors.brandBorder, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4 }}>
               <Text style={{ color: colors.primaryDark, fontSize: 10, fontWeight: "800", letterSpacing: 1.4 }}>SPACE TO GROW</Text>
             </View>
           </View>
 
           {/* Hero: the logo on soft concentric halos with floating feature chips (no photography) */}
-          <View onLayout={onHeroLayout} style={{ flex: 1, minHeight: 280, maxHeight: 420, marginTop: compact ? 6 : 14, alignItems: "center" }}>
+          <View onLayout={onHeroLayout} style={{ flex: 1, minHeight: 280, maxHeight: 420, marginTop: compact ? 8 : 16, alignItems: "center" }}>
             {S > 0 && (
               <View style={{ width: S, height: S }}>
                 <Animated.View pointerEvents="none" style={{ position: "absolute", left: S / 2 - S * 0.5, top: cy - S * 0.5, width: S, height: S, borderRadius: S, backgroundColor: colors.haloOuter, opacity: halo, transform: [{ scale: halo.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }} />
@@ -139,7 +140,7 @@ export default function Welcome() {
                     accessibilityElementsHidden
                     importantForAccessibility="no-hide-descendants"
                     style={[
-                      { position: "absolute", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 99, paddingVertical: 7, paddingLeft: 7, paddingRight: 14, ...shadows.raised },
+                      { position: "absolute", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 99, paddingVertical: 8, paddingLeft: 8, paddingRight: 16, ...shadows.raised },
                       chipPos[i],
                       {
                         opacity: chips[i],
@@ -153,7 +154,7 @@ export default function Welcome() {
                     <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: chip.tint, alignItems: "center", justifyContent: "center" }}>
                       <Ionicons name={chip.icon} size={14} color={chip.color} />
                     </View>
-                    <Text style={{ color: colors.ink, fontSize: 13, fontWeight: "700" }}>{chip.label}</Text>
+                    <Text style={{ color: colors.ink, fontSize: 14, fontWeight: "700" }}>{chip.label}</Text>
                   </Animated.View>
                 ))}
 
@@ -164,32 +165,32 @@ export default function Welcome() {
           </View>
 
           {/* Message */}
-          <Animated.View style={[{ marginTop: compact ? 14 : 22, gap: 10 }, rise(copy, 14)]}>
-            <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: headline, lineHeight: Math.round(headline * 1.12), letterSpacing: -1.2, fontWeight: "800" }}>
+          <Animated.View style={[{ marginTop: compact ? 16 : 24, gap: 12 }, rise(copy, 14)]}>
+            <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: headline, lineHeight: compact ? type.title1.lineHeight : type.display.lineHeight, letterSpacing: -1.2, fontWeight: "800" }}>
               Your next chapter{"\n"}<Text style={{ color: colors.primary }}>starts here.</Text>
             </Text>
-            <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 23, maxWidth: 340 }}>Learning, career discovery, wellbeing and real mentors, together in one thoughtful space.</Text>
+            <Text style={{ color: colors.muted, fontSize: 16, lineHeight: 24, maxWidth: 340 }}>Learning, career discovery, wellbeing and real mentors, together in one thoughtful space.</Text>
           </Animated.View>
 
           {/* Actions */}
-          <Animated.View style={[{ marginTop: compact ? 18 : 26, gap: 12 }, rise(actions, 12)]}>
+          <Animated.View style={[{ marginTop: compact ? 16 : 24, gap: 12 }, rise(actions, 12)]}>
             {restoring ? (
-              <View accessibilityRole="progressbar" accessibilityLabel={app.user ? "Opening your space" : "Checking your session"} style={{ minHeight: 120, justifyContent: "center", gap: 14 }}>
+              <View accessibilityRole="progressbar" accessibilityLabel={app.user ? "Opening your space" : "Checking your session"} style={{ minHeight: 120, justifyContent: "center", gap: 16 }}>
                 <View onLayout={e => setTrackWidth(e.nativeEvent.layout.width)} style={{ height: 3, borderRadius: 2, backgroundColor: colors.accentTint, overflow: "hidden" }}>
                   <Animated.View style={{ width: "38%", height: 3, borderRadius: 2, backgroundColor: colors.primary, transform: [{ translateX: reduceMotion || !trackWidth ? 0 : sweep.interpolate({ inputRange: [0, 1], outputRange: [-trackWidth * 0.38, trackWidth] }) }] }} />
                 </View>
-                <Text style={{ color: colors.muted, fontSize: 13, letterSpacing: 0.2 }}>{app.user ? "Opening your space…" : "Checking your session…"}</Text>
+                <Text style={{ color: colors.muted, fontSize: 14, letterSpacing: 0.2 }}>{app.user ? "Opening your space…" : "Checking your session…"}</Text>
               </View>
             ) : (
               <View style={{ minHeight: 120, gap: 12 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Get started" onPress={() => router.push("/auth?mode=signup")} android_ripple={{ color: "rgba(255,255,255,0.2)" }} style={({ pressed }) => ({ height: 56, borderRadius: 18, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 24, paddingRight: 10, opacity: pressed ? 0.92 : 1, shadowColor: colors.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.28, shadowRadius: 14, elevation: 5 })}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Get started" onPress={() => router.push("/auth?mode=signup")} android_ripple={{ color: "rgba(255,255,255,0.2)" }} style={({ pressed }) => ({ height: 56, borderRadius: 18, backgroundColor: colors.primary, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 24, paddingRight: 12, opacity: pressed ? 0.92 : 1, shadowColor: colors.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.28, shadowRadius: 14, elevation: 5 })}>
                   <Text style={{ color: colors.white, fontSize: 16, fontWeight: "800", letterSpacing: -0.1 }}>Get started</Text>
                   <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" }}>
                     <Ionicons name="arrow-forward" size={19} color={colors.white} />
                   </View>
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="I already have an account" onPress={() => router.push("/auth?mode=signin")} android_ripple={{ color: "rgba(41,55,245,0.08)" }} style={({ pressed }) => ({ height: 52, borderRadius: 18, backgroundColor: colors.brandSurface, borderWidth: 1, borderColor: colors.brandBorder, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.8 : 1 })}>
-                  <Text style={{ color: colors.primaryDark, fontSize: 15, fontWeight: "700" }}>I already have an account</Text>
+                  <Text style={{ color: colors.primaryDark, fontSize: 16, fontWeight: "700" }}>I already have an account</Text>
                 </Pressable>
               </View>
             )}

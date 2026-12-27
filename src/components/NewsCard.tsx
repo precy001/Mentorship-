@@ -11,7 +11,7 @@ import type { NewsPost } from "@/src/lib/api";
 function Badges({ pinned, isNew }: { pinned: boolean; isNew: boolean }) {
   if (!pinned && !isNew) return null;
   return (
-    <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+    <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
       {pinned ? <Pill label="Pinned" tone="purple" /> : null}
       {isNew ? <Pill label="New" tone="green" /> : null}
     </View>
@@ -33,14 +33,14 @@ export function NewsCard({ item, isNew = false, compact = false, onPress }: { it
         accessibilityLabel={label}
         accessibilityHint="Opens this update"
         onPress={onPress}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 72, paddingVertical: 10, opacity: pressed ? 0.75 : 1 })}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 72, paddingVertical: 12, opacity: pressed ? 0.75 : 1 })}
       >
         {item.imageUrl ? (
           <View style={{ width: 52, height: 52 }}><SmartImage uri={item.imageUrl} aspectRatio={1} radius={14} fallbackIcon="megaphone-outline" /></View>
         ) : <IconBadge icon={item.pinned ? "pin-outline" : "megaphone-outline"} size={52} />}
         <View style={{ flex: 1, gap: 4 }}>
           <Badges pinned={item.pinned} isNew={isNew} />
-          <Text numberOfLines={2} style={{ color: colors.ink, fontWeight: "800", fontSize: 15, lineHeight: 20 }}>{item.title}</Text>
+          <Text numberOfLines={2} style={{ color: colors.ink, fontWeight: "800", fontSize: 16, lineHeight: 24 }}>{item.title}</Text>
           <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12 }}>{date} · {excerpt(item.body, 60)}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.mutedLight} />
@@ -62,11 +62,11 @@ export function NewsCard({ item, isNew = false, compact = false, onPress }: { it
       {item.imageUrl ? <SmartImage uri={item.imageUrl} radius={0} accessibilityLabel="" /> : null}
       <View style={{ padding: 16, gap: 8 }}>
         <Badges pinned={item.pinned} isNew={isNew} />
-        <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 17, lineHeight: 23 }}>{item.title}</Text>
-        <Text numberOfLines={3} style={{ color: colors.muted, fontSize: 14, lineHeight: 21 }}>{excerpt(item.body, 220)}</Text>
+        <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 18, lineHeight: 24 }}>{item.title}</Text>
+        <Text numberOfLines={3} style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>{excerpt(item.body, 220)}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 }}>
           <Text style={{ color: colors.muted, fontSize: 12 }}>Mentorship+ team · {date}</Text>
-          <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 13 }}>Read</Text>
+          <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>Read</Text>
         </View>
       </View>
     </Pressable>

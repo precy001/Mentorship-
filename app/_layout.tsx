@@ -49,7 +49,8 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "fade_from_bottom" }}>
       {/* Signed out */}
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="auth" options={{ presentation: "card" }} />
+        {/* No transition: email links open this screen while Android is still bringing the app back (see below). */}
+        <Stack.Screen name="auth" options={{ presentation: "card", animation: "none" }} />
         <Stack.Screen name="index" />
         <Stack.Screen name="register-lga" options={{ presentation: "card" }} />
         <Stack.Screen name="register-biodata" options={{ presentation: "card" }} />
@@ -76,10 +77,12 @@ function RootNavigator() {
         <Stack.Screen name="refer" options={{ presentation: "card" }} />
       </Stack.Protected>
 
-      {/* Email links: open whether or not someone is signed in */}
-      <Stack.Screen name="verify" options={{ presentation: "card" }} />
-      <Stack.Screen name="reset-password" options={{ presentation: "card" }} />
-      <Stack.Screen name="counsellor-invite" options={{ presentation: "card" }} />
+      {/* Email links: open whether or not someone is signed in. They appear without a transition: a link usually
+          arrives while Android is still bringing the app back from the email app, and a fade started at that moment
+          could stop before the screen became visible, leaving a blank screen. */}
+      <Stack.Screen name="verify" options={{ presentation: "card", animation: "none" }} />
+      <Stack.Screen name="reset-password" options={{ presentation: "card", animation: "none" }} />
+      <Stack.Screen name="counsellor-invite" options={{ presentation: "card", animation: "none" }} />
       {/* Open to everyone, signed in or not */}
       <Stack.Screen name="policies" options={{ presentation: "card" }} />
     </Stack>

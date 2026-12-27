@@ -229,7 +229,7 @@ export default function DiscussionDetail() {
   // With the message box docked, this wrapper lifts it above the keyboard. A closed discussion has no message box,
   // so the screen handles the keyboard itself (for the rating form) and this wrapper stays out of the way.
   return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={KEYBOARD_BEHAVIOR} enabled={!closed}>
-    <Screen scrollRef={scrollRef} style={{ gap: 14 }} onRefresh={onPull} refreshing={pulling} dockedFooter={!closed}>
+    <Screen scrollRef={scrollRef} style={{ gap: 16 }} onRefresh={onPull} refreshing={pulling} dockedFooter={!closed}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <BackLink />
         <Pressable
@@ -246,7 +246,7 @@ export default function DiscussionDetail() {
       </View>
       <Heading title={discussion.title} subtitle={`${discussion.topic.name} · ${pluralize(discussion.messages.length, "message")}`} />
       <Card style={{ gap: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <Pill label={humanize(discussion.status)} tone={discussionTone(discussion.status)} />
           <Text style={{ color: colors.muted, fontSize: 12 }}>Started {formatDateTime(discussion.createdAt)}</Text>
         </View>
@@ -270,16 +270,16 @@ export default function DiscussionDetail() {
           accessibilityLabel={`${mine ? "You" : author} said: ${item.body}. ${formatDateTime(item.createdAt)}${receipt ? `. ${RECEIPT_LABEL[receipt]}` : ""}`}
           accessibilityHint={mine ? "Double tap for message info" : undefined}
           onAccessibilityTap={mine ? () => showInfo(item) : undefined}
-          style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "88%", backgroundColor: mine ? colors.primary : colors.surface, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, borderBottomRightRadius: mine ? 5 : 18, borderBottomLeftRadius: mine ? 18 : 5, borderWidth: mine ? 0 : 1, borderColor: colors.line, gap: 4 }}
+          style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "88%", backgroundColor: mine ? colors.primary : colors.surface, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 18, borderBottomRightRadius: mine ? 5 : 18, borderBottomLeftRadius: mine ? 18 : 5, borderWidth: mine ? 0 : 1, borderColor: colors.line, gap: 4 }}
         >
-          {!mine ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {!mine ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 12 }}>{author}</Text>
             {counsellor ? <Ionicons name="shield-checkmark" size={13} color={colors.primary} /> : null}
           </View> : null}
-          <Text selectable style={{ color: mine ? colors.white : colors.ink, lineHeight: 22, fontSize: 15 }}>{item.body}</Text>
+          <Text selectable style={{ color: mine ? colors.white : colors.ink, lineHeight: 24, fontSize: 16 }}>{item.body}</Text>
           {/* Time, plus ticks on your own messages. Tap them for when it was delivered and seen. */}
           <Pressable disabled={!mine} onPress={() => showInfo(item)} hitSlop={8} accessibilityRole={mine ? "button" : undefined} accessibilityLabel={mine ? "Message info" : undefined} style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end" }}>
-            <Text style={{ color: mine ? TICK : colors.muted, fontSize: 11 }}>{formatDateTime(item.createdAt)}</Text>
+            <Text style={{ color: mine ? TICK : colors.muted, fontSize: 12 }}>{formatDateTime(item.createdAt)}</Text>
             {receipt ? <Ticks receipt={receipt} /> : null}
           </Pressable>
         </View>;
@@ -295,10 +295,10 @@ export default function DiscussionDetail() {
           accessibilityLabel={`You said: ${item.body}. ${failed ? "Not sent. Double tap to try again or delete." : "Sending."}`}
           style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 4 }}
         >
-          <View style={{ backgroundColor: failed ? colors.error : colors.primary, opacity: failed ? 0.92 : 0.85, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 18, borderBottomRightRadius: 5, gap: 4 }}>
-            <Text style={{ color: colors.white, lineHeight: 22, fontSize: 15 }}>{item.body}</Text>
+          <View style={{ backgroundColor: failed ? colors.error : colors.primary, opacity: failed ? 0.92 : 0.85, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 18, borderBottomRightRadius: 5, gap: 4 }}>
+            <Text style={{ color: colors.white, lineHeight: 24, fontSize: 16 }}>{item.body}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-end" }}>
-              <Text style={{ color: TICK, fontSize: 11 }}>{failed ? "Not sent" : formatTime(item.createdAt)}</Text>
+              <Text style={{ color: TICK, fontSize: 12 }}>{failed ? "Not sent" : formatTime(item.createdAt)}</Text>
               <Ticks receipt={item.state} />
             </View>
           </View>
@@ -306,9 +306,9 @@ export default function DiscussionDetail() {
         </Pressable>;
       })}
 
-      {closed ? <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: 16, padding: 14 }}>
+      {closed ? <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: colors.surfaceSecondary, borderRadius: 16, padding: 16 }}>
         <Ionicons name="lock-closed-outline" size={18} color={colors.muted} />
-        <Text style={{ color: colors.muted, flex: 1, fontSize: 13, lineHeight: 19 }}>This discussion is closed.</Text>
+        <Text style={{ color: colors.muted, flex: 1, fontSize: 14, lineHeight: 20 }}>This discussion is closed.</Text>
       </View> : null}
 
       {discussion.status === "COMPLETED" && isMember && existingRating ? <Pill label={`Rating submitted · ${existingRating.score}/5 · ${humanize(existingRating.moderationStatus)}`} tone="green" /> : null}
@@ -322,7 +322,7 @@ export default function DiscussionDetail() {
     </Screen>
 
     {/* While typing, the box sits right on the keyboard; otherwise it clears the phone's bottom edge. */}
-    {!closed ? <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: keyboardOpen ? 10 : Math.max(insets.bottom, 10), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line }}>
+    {!closed ? <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: keyboardOpen ? 10 : Math.max(insets.bottom, 10), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line }}>
       <TextInput
         value={message}
         onChangeText={setMessage}
@@ -331,7 +331,7 @@ export default function DiscussionDetail() {
         multiline
         maxLength={MESSAGE_MAX}
         accessibilityLabel="Your message"
-        style={{ flex: 1, maxHeight: 128, minHeight: 48, backgroundColor: colors.surfaceSecondary, borderRadius: 22, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontSize: 15, color: colors.ink, textAlignVertical: "top" }}
+        style={{ flex: 1, maxHeight: 128, minHeight: 48, backgroundColor: colors.surfaceSecondary, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, color: colors.ink, textAlignVertical: "top" }}
       />
       <Pressable
         accessibilityRole="button"

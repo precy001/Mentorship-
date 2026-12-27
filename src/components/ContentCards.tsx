@@ -53,11 +53,11 @@ function ExpandableText({ text, lines = 3, style, label }: { text: string; lines
   const [open, setOpen] = useState(false);
   const long = text.length > 160 || text.split("\n").length > lines;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 8 }}>
       <Text numberOfLines={open ? undefined : lines} style={style}>{text}</Text>
       {long ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`${open ? "Show less" : "Read more"}: ${label}`} accessibilityState={{ expanded: open }} hitSlop={8} onPress={() => setOpen(value => !value)} style={{ minHeight: 32, justifyContent: "center", alignSelf: "flex-start" }}>
-          <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 13 }}>{open ? "Show less" : "Read more"}</Text>
+          <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>{open ? "Show less" : "Read more"}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -68,14 +68,14 @@ export function ResourceCard({ item, saved, onToggleSave, onPress }: { item: Res
   const content = (
     <View style={cardStyle}>
       <SmartImage uri={item.imageUrl} fallbackSource={resourceArt(item.category)} aspectRatio={16 / 9} radius={0} fallbackIcon="book-outline" accessibilityLabel={`Cover image for ${item.title}`} />
-      <View style={{ padding: 16, gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      <View style={{ padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <Pill label={item.category} />
           {onToggleSave ? <SaveButton saved={!!saved} onPress={onToggleSave} label={item.title} /> : null}
         </View>
         <Text style={{ color: colors.ink, fontSize: 18, lineHeight: 24, fontWeight: "800", letterSpacing: -0.2 }}>{item.title}</Text>
-        <ExpandableText text={item.description} label={item.title} style={{ color: colors.muted, lineHeight: 21 }} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <ExpandableText text={item.description} label={item.title} style={{ color: colors.muted, lineHeight: 20 }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Ionicons name="time-outline" size={15} color={colors.muted} />
           <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>{item.readTime}</Text>
         </View>
@@ -90,22 +90,22 @@ export function ScholarshipCard({ item, saved, onToggleSave, onPress }: { item: 
   const content = (
     <View style={cardStyle}>
       <SmartImage uri={item.imageUrl} fallbackSource={scholarshipArt()} aspectRatio={16 / 9} radius={0} fallbackIcon="school-outline" accessibilityLabel={`Image for ${item.title}`} />
-      <View style={{ padding: 16, gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 }}>
+      <View style={{ padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, flex: 1 }}>
             <Pill label={item.level} />
             <DeadlineBadge deadline={item.deadline} />
           </View>
           {onToggleSave ? <SaveButton saved={!!saved} onPress={onToggleSave} label={item.title} /> : null}
         </View>
         <Text style={{ color: colors.ink, fontSize: 18, lineHeight: 24, fontWeight: "800", letterSpacing: -0.2 }}>{item.title}</Text>
-        <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "700" }}>{item.provider}</Text>
-        <ExpandableText text={item.description} label={item.title} style={{ color: colors.muted, lineHeight: 21 }} />
+        <Text style={{ color: colors.primaryDark, fontSize: 14, fontWeight: "700" }}>{item.provider}</Text>
+        <ExpandableText text={item.description} label={item.title} style={{ color: colors.muted, lineHeight: 20 }} />
         <View style={{ backgroundColor: colors.surfaceSecondary, borderRadius: 14, padding: 12, gap: 4 }}>
           <Text style={{ color: colors.ink, fontSize: 12, fontWeight: "800" }}>Eligibility</Text>
-          <ExpandableText text={item.eligibility} label={`${item.title} eligibility`} lines={3} style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }} />
+          <ExpandableText text={item.eligibility} label={`${item.title} eligibility`} lines={3} style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }} />
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Ionicons name="calendar-outline" size={15} color={colors.muted} />
           <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>Deadline {formatDisplayDate(item.deadline)}</Text>
         </View>
@@ -120,20 +120,20 @@ export function GrantCard({ item, saved, onToggleSave, onPress }: { item: GrantI
   const content = (
     <View style={cardStyle}>
       <SmartImage uri={item.imageUrl} fallbackSource={resourceArt("Business")} aspectRatio={16 / 9} radius={0} fallbackIcon="cash-outline" accessibilityLabel={`Image for ${item.title}`} />
-      <View style={{ padding: 16, gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 }}>
+      <View style={{ padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, flex: 1 }}>
             {item.amount ? <Pill label={item.amount} tone="green" /> : null}
             {item.deadline ? <DeadlineBadge deadline={item.deadline} /> : <Pill label="Open all year" tone="blue" />}
           </View>
           {onToggleSave ? <SaveButton saved={!!saved} onPress={onToggleSave} label={item.title} /> : null}
         </View>
         <Text style={{ color: colors.ink, fontSize: 18, lineHeight: 24, fontWeight: "800", letterSpacing: -0.2 }}>{item.title}</Text>
-        <Text style={{ color: colors.primaryDark, fontSize: 13, fontWeight: "700" }}>{item.provider}</Text>
-        <ExpandableText text={item.description} label={item.title} style={{ color: colors.muted, lineHeight: 21 }} />
+        <Text style={{ color: colors.primaryDark, fontSize: 14, fontWeight: "700" }}>{item.provider}</Text>
+        <ExpandableText text={item.description} label={item.title} style={{ color: colors.muted, lineHeight: 20 }} />
         <View style={{ backgroundColor: colors.surfaceSecondary, borderRadius: 14, padding: 12, gap: 4 }}>
           <Text style={{ color: colors.ink, fontSize: 12, fontWeight: "800" }}>Who can apply</Text>
-          <ExpandableText text={item.eligibility} label={`${item.title} eligibility`} lines={3} style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }} />
+          <ExpandableText text={item.eligibility} label={`${item.title} eligibility`} lines={3} style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }} />
         </View>
       </View>
     </View>
@@ -148,8 +148,8 @@ export function FeaturedBanner({ eyebrow, title, subtitle, imageUrl, onPress }: 
       <View style={{ ...cardStyle, borderRadius: 24 }}>
         <SmartImage uri={imageUrl} fallbackSource={resourceArt(eyebrow)} aspectRatio={16 / 9} radius={0} fallbackIcon="sparkles-outline" />
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, gap: 4, backgroundColor: "rgba(15,23,42,0.72)" }}>
-          <Text style={{ color: "#C7D2FE", fontSize: 11, fontWeight: "800", letterSpacing: 1.1 }}>{eyebrow.toUpperCase()}</Text>
-          <Text numberOfLines={2} style={{ color: colors.white, fontSize: 19, lineHeight: 25, fontWeight: "800" }}>{title}</Text>
+          <Text style={{ color: "#C7D2FE", fontSize: 12, fontWeight: "800", letterSpacing: 1.1 }}>{eyebrow.toUpperCase()}</Text>
+          <Text numberOfLines={2} style={{ color: colors.white, fontSize: 20, lineHeight: 28, fontWeight: "800" }}>{title}</Text>
           {subtitle ? <Text numberOfLines={1} style={{ color: "#E2E8F0", fontSize: 12 }}>{subtitle}</Text> : null}
         </View>
       </View>

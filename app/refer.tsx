@@ -58,13 +58,13 @@ export default function ReferScreen() {
 
       {data ? (
         <>
-          <Card style={{ alignItems: "center", gap: 10, paddingVertical: 22 }}>
+          <Card style={{ alignItems: "center", gap: 12, paddingVertical: 24 }}>
             <IconBadge icon="gift-outline" size={52} />
-            <Text style={{ color: colors.muted, fontSize: 13 }}>Your referral code</Text>
-            <Text selectable accessibilityLabel={`Your referral code is ${data.code.split("").join(" ")}`} style={{ color: colors.ink, fontSize: 32, fontWeight: "900", letterSpacing: 4 }}>
+            <Text style={{ color: colors.muted, fontSize: 14 }}>Your referral code</Text>
+            <Text selectable accessibilityLabel={`Your referral code is ${data.code.split("").join(" ")}`} style={{ color: colors.ink, fontSize: 32, lineHeight: 40, fontWeight: "900", letterSpacing: 4 }}>
               {displayReferralCode(data.code)}
             </Text>
-            <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center", lineHeight: 17 }}>
+            <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center", lineHeight: 16 }}>
               Friends enter this code when they fill in their details. Press and hold to copy it.
             </Text>
           </Card>
@@ -84,7 +84,7 @@ export default function ReferScreen() {
             <Text style={{ color: colors.muted, lineHeight: 20 }}>1. Share your code or link with a friend.</Text>
             <Text style={{ color: colors.muted, lineHeight: 20 }}>2. They install Mentorship+ and sign up with your code.</Text>
             <Text style={{ color: colors.muted, lineHeight: 20 }}>3. Once they confirm their email, they count as joined and you get a notification.</Text>
-            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>Sign-up is open in areas that have partnered with Dabyles.</Text>
+            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Sign-up is open in areas that have partnered with Dabyles.</Text>
           </Card>
         </>
       ) : null}

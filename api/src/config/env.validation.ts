@@ -61,6 +61,11 @@ class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS?: string;
 
+  /** This API's public address (e.g. https://mentorship-x1fa.onrender.com/api/v1). Used for the verification email's page. On Render it is worked out automatically. */
+  @IsOptional()
+  @IsString()
+  PUBLIC_API_URL?: string;
+
   /** Where people download the app (Play Store page or APK link), shown on referral link pages. */
   @IsOptional()
   @IsString()

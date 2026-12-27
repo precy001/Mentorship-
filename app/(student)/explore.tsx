@@ -87,7 +87,7 @@ export default function Explore() {
       />
 
       {filters.length > 2 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 22 }} style={{ flexGrow: 0, marginHorizontal: -22 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 24 }} style={{ flexGrow: 0, marginHorizontal: -22 }}>
           {filters.map((name) => <Chip key={name} label={name} selected={filter === name} onPress={() => setFilter(name)} />)}
         </ScrollView>
       ) : null}
@@ -97,7 +97,7 @@ export default function Explore() {
       {loadError ? <ErrorState title="Some content could not be loaded" message={loadError} retrying={loading} onRetry={() => void load()} /> : null}
 
       {!loading && count > 0 && filtering ? (
-        <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13 }}>{pluralize(count, "result")}</Text>
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 14 }}>{pluralize(count, "result")}</Text>
       ) : null}
 
       {tab === "resources" ? visibleResources.map((item) => <ResourceCard key={item.id} item={item} saved={app.savedResources.includes(item.id)} onToggleSave={() => app.toggleResource(item.id)} onPress={() => openContent("resource", item.id)} />) : null}

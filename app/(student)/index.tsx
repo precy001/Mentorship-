@@ -10,6 +10,7 @@ import { colors, shadows } from "@/src/lib/theme";
 import { appointmentTone, formatDateTime, humanize } from "@/src/lib/format";
 import { useApp } from "@/src/context/AppContext";
 import { NewsCard } from "@/src/components/NewsCard";
+import { GlassAvatarRing, GlassIconButton, Hero } from "@/src/components/Hero";
 import { HomeCarousel, NewsSlide } from "@/src/components/HomeCarousel";
 import { refreshNews, useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
@@ -54,31 +55,25 @@ export default function StudentHome() {
   };
 
   return (
-    <Screen tabBar onRefresh={onRefresh} refreshing={refreshing}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Open your profile" onPress={() => router.push("/(student)/profile")}>
-          <Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={52} />
-        </Pressable>
-        <View style={{ gap: 3, flex: 1 }}>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.6 }} numberOfLines={1}>{greeting}, {name}.</Text>
-          <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>{`A space shaped around ${focusLabel}.`}</Text>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Notifications, ${unread} unread` : "Notifications"} onPress={() => go("notifications")} style={({ pressed }) => ({ width: 48, height: 48, backgroundColor: colors.surface, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line, opacity: pressed ? 0.8 : 1 })}>
-          <Ionicons name="notifications-outline" size={22} color={colors.ink} />
-          {unread > 0 ? (
-            <View style={{ position: "absolute", right: 5, top: 5, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.surface, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: colors.white, fontSize: 10, fontWeight: "800" }}>{unread > 9 ? "9+" : unread}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
-
+    <Screen
+      tabBar
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+      hero={
+        <Hero
+          left={<GlassAvatarRing label="Open your profile" onPress={() => router.push("/(student)/profile")}><Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={48} /></GlassAvatarRing>}
+          right={<GlassIconButton icon="notifications-outline" label="Notifications" badge={unread} onPress={() => go("notifications")} />}
+          title={`${greeting}, ${name}.`}
+          subtitle={`A space shaped around ${focusLabel}.`}
+        />
+      }
+    >
       {missingNin ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Complete your profile: add your NIN" onPress={() => router.push("/(student)/profile")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.warningBg, borderRadius: 18, padding: 14, opacity: pressed ? 0.9 : 1 })}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Complete your profile: add your NIN" onPress={() => router.push("/(student)/profile")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.warningBg, borderRadius: 18, padding: 16, opacity: pressed ? 0.9 : 1 })}>
           <Ionicons name="card-outline" size={22} color={colors.warning} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>Complete your profile</Text>
-            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>Your NIN is now required. Add it in your profile.</Text>
+            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>Your NIN is now required. Add it in your profile.</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.warning} />
         </Pressable>
@@ -110,12 +105,12 @@ export default function StudentHome() {
               style={({ pressed }) => ({
                 flexBasis: wide ? "100%" : "47%", flexGrow: 1, minHeight: wide ? 76 : 128,
                 backgroundColor: colors.surface, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder,
-                flexDirection: wide ? "row" : "column", alignItems: wide ? "center" : "stretch", justifyContent: wide ? "flex-start" : "space-between", gap: wide ? 14 : 16,
+                flexDirection: wide ? "row" : "column", alignItems: wide ? "center" : "stretch", justifyContent: wide ? "flex-start" : "space-between", gap: 16,
                 ...shadows.card, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.985 : 1 }],
               })}
             >
               <IconBadge icon={icon} size={44} />
-              <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15, lineHeight: 20, flex: wide ? 1 : undefined }}>{title}</Text>
+              <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, lineHeight: 24, flex: wide ? 1 : undefined }}>{title}</Text>
               {wide ? <Ionicons name="chevron-forward" size={18} color={colors.mutedLight} /> : null}
             </Pressable>
           );
@@ -127,12 +122,12 @@ export default function StudentHome() {
         accessibilityRole="button"
         accessibilityLabel="Refer a friend. Invite friends to Mentorship+ with your referral code."
         onPress={() => router.push("/refer")}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 20, backgroundColor: colors.brandSurface, borderWidth: 1, borderColor: colors.cardBorder, opacity: pressed ? 0.9 : 1 })}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 16, padding: 16, borderRadius: 20, backgroundColor: colors.brandSurface, borderWidth: 1, borderColor: colors.cardBorder, opacity: pressed ? 0.9 : 1 })}
       >
         <IconBadge icon="gift-outline" size={44} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>Refer a friend</Text>
-          <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>Invite friends to Mentorship+ with your referral code.</Text>
+          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>Refer a friend</Text>
+          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>Invite friends to Mentorship+ with your referral code.</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.mutedLight} />
       </Pressable>
@@ -156,7 +151,7 @@ export default function StudentHome() {
         onAction={() => go("goals")}
         right={app.goals.length ? <Pill label={`${doneGoals}/${app.goals.length} done`} tone="green" /> : undefined}
       />
-      <Card style={{ gap: 0, paddingVertical: app.goals.length ? 8 : 18 }}>
+      <Card style={{ gap: 0, paddingVertical: app.goals.length ? 8 : 16 }}>
         {app.goals.length ? app.goals.slice(0, 3).map((g, i, list) => (
           <Pressable
             key={g.id}
@@ -167,11 +162,11 @@ export default function StudentHome() {
             style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 8, borderBottomWidth: i < list.length - 1 ? 1 : 0, borderBottomColor: colors.line }}
           >
             <Ionicons name={g.done ? "checkmark-circle" : "ellipse-outline"} size={24} color={g.done ? colors.primary : colors.mutedLight} />
-            <Text style={{ color: g.done ? colors.muted : colors.ink, textDecorationLine: g.done ? "line-through" : "none", flex: 1, lineHeight: 21, fontSize: 15 }}>{g.title}</Text>
+            <Text style={{ color: g.done ? colors.muted : colors.ink, textDecorationLine: g.done ? "line-through" : "none", flex: 1, lineHeight: 20, fontSize: 16 }}>{g.title}</Text>
           </Pressable>
         )) : (
           <View style={{ gap: 12, alignItems: "flex-start" }}>
-            <Text style={{ color: colors.muted, lineHeight: 21 }}>You haven’t set any goals yet. Add one small thing you’d like to do this week.</Text>
+            <Text style={{ color: colors.muted, lineHeight: 20 }}>You haven’t set any goals yet. Add one small thing you’d like to do this week.</Text>
             <Button title="Add a goal" variant="secondary" size="sm" icon="add" onPress={() => go("goals")} />
           </View>
         )}
@@ -190,7 +185,7 @@ export default function StudentHome() {
         return <>
           {featured ? <FeaturedBanner eyebrow={featured.category} title={featured.title} subtitle={featured.readTime} imageUrl={featured.imageUrl} onPress={() => openContent("resource", featured.id)} /> : null}
           {(featured ? rest : shown.slice(0, 2)).map(r => <ResourceCard key={r.id} item={r} onPress={() => openContent("resource", r.id)} />)}
-          {!shown.length ? <Card><Text style={{ color: colors.muted, lineHeight: 21 }}>New resources will appear here when administrators publish them.</Text></Card> : null}
+          {!shown.length ? <Card><Text style={{ color: colors.muted, lineHeight: 20 }}>New resources will appear here when administrators publish them.</Text></Card> : null}
         </>;
       })()}
       {app.scholarships.length > 0 && <>
@@ -203,19 +198,19 @@ export default function StudentHome() {
       </>}
       {upcoming.length > 0 && <>
         <SectionHeader title="Upcoming appointments" actionLabel="View all" onAction={() => go("booking")} />
-        <Card style={{ gap: 0, paddingVertical: 6 }}>
+        <Card style={{ gap: 0, paddingVertical: 8 }}>
           {upcoming.map((b, i) => (
             <Pressable
               key={b.id}
               accessibilityRole="button"
               accessibilityLabel={`${b.topic}, ${formatDateTime(b.startsAt)}, ${humanize(b.status)}`}
               onPress={() => go("booking")}
-              style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 10, borderBottomWidth: i < upcoming.length - 1 ? 1 : 0, borderBottomColor: colors.line }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 12, borderBottomWidth: i < upcoming.length - 1 ? 1 : 0, borderBottomColor: colors.line }}
             >
               <IconBadge icon="calendar-outline" size={40} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800" }}>{b.topic}</Text>
-                <Text style={{ color: colors.muted, fontSize: 13 }}>{formatDateTime(b.startsAt)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 14 }}>{formatDateTime(b.startsAt)}</Text>
               </View>
               <Pill label={humanize(b.status)} tone={appointmentTone(b.status.toUpperCase())} />
             </Pressable>

@@ -53,16 +53,16 @@ export default function CheckEmailScreen() {
         <IconBadge icon="mail-unread-outline" size={56} />
         <Heading title="Check your inbox" subtitle="One last step: verify your email address to activate your account." />
 
-        <Card style={{ gap: 10 }}>
-          <Text style={{ color: colors.ink, fontSize: 15, lineHeight: 22 }}>
-            We sent a verification link to{email ? <Text style={{ fontWeight: "800" }}>{` ${email}`}</Text> : " your email address"}. Open it on this phone to finish.
+        <Card style={{ gap: 12 }}>
+          <Text style={{ color: colors.ink, fontSize: 16, lineHeight: 24 }}>
+            We sent a verification link to{email ? <Text style={{ fontWeight: "800" }}>{` ${email}`}</Text> : " your email address"}. Tap it: a page opens and confirms your email. Then come back here and sign in.
           </Text>
         </Card>
 
         <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 12, backgroundColor: colors.warningBg, borderRadius: 18, padding: 16 }}>
           <Ionicons name="alert-circle" size={22} color={colors.warning} />
-          <View style={{ flex: 1, gap: 6 }}>
-            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 15 }}>Can’t see it? Check your Spam or Junk folder.</Text>
+          <View style={{ flex: 1, gap: 8 }}>
+            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>Can’t see it? Check your Spam or Junk folder.</Text>
             <Text style={{ color: colors.muted, lineHeight: 20 }}>In Gmail, also check the Promotions and Updates tabs. If it’s in Spam, mark it as “Not spam” so our emails reach your inbox next time. It can take a few minutes to arrive.</Text>
           </View>
         </View>

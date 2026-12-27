@@ -149,7 +149,7 @@ export function InviteCounsellorCard({ topics, disabled, onInvited, lgaOptions, 
       {lgaOptions ? (
         <SelectField label="LGA" value={areaValue} options={lgaOptions} onChange={(value) => { setAreaValue(value); setErrors((e) => ({ ...e, area: null })); }} placeholder="Choose an LGA" required helper="Mentors are matched with members from their own LGA." error={errors.area ?? undefined} disabled={locked} />
       ) : fixedArea ? (
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>The new mentor joins {lgaLabel(fixedArea)} and is matched with members there.</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>The new mentor joins {lgaLabel(fixedArea)} and is matched with members there.</Text>
       ) : null}
 
       <Text style={{ color: colors.ink, fontWeight: "700" }}>Assign topics <Text style={{ color: colors.error }}>*</Text></Text>
@@ -178,10 +178,10 @@ export function InviteCounsellorCard({ topics, disabled, onInvited, lgaOptions, 
       {channel === "whatsapp" && lastWhatsApp ? (
         <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
           <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-          <Text style={{ color: colors.success, fontSize: 13, lineHeight: 19, flex: 1, fontWeight: "600" }}>The invitation for {lastWhatsApp} is ready. If you didn’t tap Send in WhatsApp, invite them again.</Text>
+          <Text style={{ color: colors.success, fontSize: 14, lineHeight: 20, flex: 1, fontWeight: "600" }}>The invitation for {lastWhatsApp} is ready. If you didn’t tap Send in WhatsApp, invite them again.</Text>
         </View>
       ) : null}
-      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+      <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>
         {channel === "email"
           ? "They must sign in with this email address to accept. Invitations expire after seven days."
           : "WhatsApp opens with the message ready; you tap Send. Whoever accepts becomes a mentor for these topics. Invitations expire after seven days, and you can send up to 10 a day."}

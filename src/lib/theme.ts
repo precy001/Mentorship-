@@ -84,6 +84,23 @@ export const lightColors = {
   haloOuter: "#F4F5FF",
   haloInner: "#E9ECFF",
   backdrop: "rgba(15,23,42,0.45)",
+
+  // Full-bleed hero, layered glass and ambient light (December 2026 design pass).
+  /** The hero band at the top of the home screens: the brand blue, edge to edge. */
+  heroBg: "#2133FF",
+  heroInk: "#FFFFFF",
+  heroMuted: "#D9DEFF",
+  /**
+   * Layered glass: controls laid over the hero (buttons, tabs, pills) are translucent white with a brighter hairline
+   * edge, so the hero's colour and light show through them. No blur, so it stays cheap on low-end Android phones.
+   */
+  glassOnHero: "rgba(255,255,255,0.16)",
+  glassOnHeroStrong: "rgba(255,255,255,0.24)",
+  glassEdge: "rgba(255,255,255,0.32)",
+  /** Ambient light: soft glows behind heroes and pages. */
+  glowPrimary: "#7C8CFF",
+  glowSecondary: "#22D3EE",
+  glowWarm: "#A78BFA",
 };
 
 export type Palette = typeof lightColors;
@@ -165,6 +182,16 @@ export const darkColors: Palette = {
   haloOuter: "#131B3A",
   haloInner: "#1A2350",
   backdrop: "rgba(0,0,0,0.6)",
+
+  heroBg: "#16206A",
+  heroInk: "#FFFFFF",
+  heroMuted: "#C7CDF5",
+  glassOnHero: "rgba(255,255,255,0.10)",
+  glassOnHeroStrong: "rgba(255,255,255,0.16)",
+  glassEdge: "rgba(255,255,255,0.18)",
+  glowPrimary: "#4F5BFF",
+  glowSecondary: "#0EA5B7",
+  glowWarm: "#7C3AED",
 };
 
 export type ColorScheme = "light" | "dark";
@@ -203,19 +230,38 @@ export function themed<T extends object>(build: () => T): T {
   });
 }
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 22, xxl: 28 };
-export const radii = { sm: 10, md: 14, lg: 20, xl: 26, pill: 999 };
+/**
+ * Spacing on an 8-point grid. Layout gaps and padding use multiples of 8 (8, 16, 24, 32, 48); 4 and 12 are the
+ * half-steps for tight groupings inside a component (an icon and its label, a pill's padding). 2 is kept for
+ * optical nudges only.
+ */
+export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 };
+export const radii = { sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, pill: 999 };
 
-/** Type scale. Use these instead of ad-hoc font sizes so screens stay consistent. */
+/**
+ * The type scale. Seven sizes, each with a line height on the 4-point baseline, so text and spacing share one
+ * rhythm. Screens pick a level by its job, not by eye:
+ * display (the hero), title1 (a screen's title), title2/title3 (section titles), headline (card titles and
+ * emphasised rows), body (reading text), callout (secondary text, labels), caption (meta, pills), and micro for
+ * the number in a badge only.
+ */
 export const type = {
-  display: { fontSize: 32, lineHeight: 39, fontWeight: "800" as const, letterSpacing: -1 },
-  title: { fontSize: 26, lineHeight: 32, fontWeight: "800" as const, letterSpacing: -0.7 },
-  heading: { fontSize: 19, lineHeight: 25, fontWeight: "800" as const, letterSpacing: -0.3 },
-  subheading: { fontSize: 16, lineHeight: 22, fontWeight: "800" as const, letterSpacing: -0.1 },
-  body: { fontSize: 15, lineHeight: 22, fontWeight: "400" as const },
-  bodyStrong: { fontSize: 15, lineHeight: 22, fontWeight: "700" as const },
-  small: { fontSize: 13, lineHeight: 19, fontWeight: "400" as const },
-  caption: { fontSize: 12, lineHeight: 17, fontWeight: "400" as const },
+  display: { fontSize: 40, lineHeight: 48, fontWeight: "800" as const, letterSpacing: -1.2 },
+  title1: { fontSize: 32, lineHeight: 40, fontWeight: "800" as const, letterSpacing: -0.9 },
+  title2: { fontSize: 24, lineHeight: 32, fontWeight: "800" as const, letterSpacing: -0.5 },
+  title3: { fontSize: 20, lineHeight: 28, fontWeight: "800" as const, letterSpacing: -0.3 },
+  headline: { fontSize: 18, lineHeight: 24, fontWeight: "700" as const, letterSpacing: -0.2 },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: "400" as const },
+  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: "700" as const },
+  callout: { fontSize: 14, lineHeight: 20, fontWeight: "400" as const },
+  calloutStrong: { fontSize: 14, lineHeight: 20, fontWeight: "700" as const },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: "500" as const },
+  micro: { fontSize: 10, lineHeight: 12, fontWeight: "800" as const },
+  // Earlier names, kept so nothing that used them breaks.
+  title: { fontSize: 24, lineHeight: 32, fontWeight: "800" as const, letterSpacing: -0.5 },
+  heading: { fontSize: 20, lineHeight: 28, fontWeight: "800" as const, letterSpacing: -0.3 },
+  subheading: { fontSize: 18, lineHeight: 24, fontWeight: "700" as const, letterSpacing: -0.2 },
+  small: { fontSize: 14, lineHeight: 20, fontWeight: "400" as const },
 };
 
 /** Elevation presets shared by cards and floating surfaces. */
@@ -237,4 +283,4 @@ export const shadows = {
 };
 
 /** Layout constants. `maxContentWidth` keeps lines readable on tablets and the web build. */
-export const layout = { maxContentWidth: 640, minTouchTarget: 44 };
+export const layout = { maxContentWidth: 640, minTouchTarget: 48 };

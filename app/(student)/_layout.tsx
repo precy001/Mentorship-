@@ -27,9 +27,11 @@ export default function StudentLayout() {
         tabBarHideOnKeyboard: true,
         // A solid bar docked to the bottom edge. The earlier floating, semi-transparent bar let page content
         // (photos in particular) show through and around it on Android.
+        // Height on the 8-point grid: 8 above, 56 for the icon and label (the library adds 5 around each tab), then
+        // the phone's bottom inset (at least 8). The label line is 16, so it is never clipped.
         tabBarStyle: {
-          height: 62 + insets.bottom,
-          paddingTop: 6,
+          height: 64 + Math.max(insets.bottom, 8),
+          paddingTop: 8,
           paddingBottom: Math.max(insets.bottom, 8),
           backgroundColor: colors.surface,
           borderTopWidth: 1,
@@ -37,8 +39,7 @@ export default function StudentLayout() {
           elevation: 0,
           shadowOpacity: 0,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "700", marginTop: 1 },
-        tabBarItemStyle: { paddingVertical: 1 },
+        tabBarLabelStyle: { fontSize: 12, lineHeight: 16, fontWeight: "700", marginTop: 0 },
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Home", tabBarAccessibilityLabel: "Home", tabBarIcon: tabIcon("home", "home-outline") }} />

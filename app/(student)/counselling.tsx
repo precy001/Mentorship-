@@ -136,8 +136,8 @@ export default function Counselling() {
       <Card>
         <Heading title="Start a discussion" small subtitle="It only takes a minute." />
 
-        <View style={{ gap: 10 }}>
-          <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>Choose a topic</Text>
+        <View style={{ gap: 12 }}>
+          <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 14 }}>Choose a topic</Text>
           {loading ? (
             <LoadingBlock label="Loading topics…" />
           ) : topics.length ? (
@@ -198,12 +198,12 @@ export default function Counselling() {
               accessibilityHint="Opens the conversation"
               onPress={() => router.push({ pathname: "/discussion/[id]", params: { id: item.id } })}
             >
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-                <Text style={{ color: colors.ink, fontWeight: unread ? "900" : "800", fontSize: 16, lineHeight: 22, flex: 1 }}>{item.title}</Text>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+                <Text style={{ color: colors.ink, fontWeight: unread ? "900" : "800", fontSize: 16, lineHeight: 24, flex: 1 }}>{item.title}</Text>
                 <UnreadBadge count={unread} />
                 <Pill label={humanize(item.status)} tone={discussionTone(item.status)} />
               </View>
-              <Text style={{ color: colors.muted, fontSize: 13 }}>
+              <Text style={{ color: colors.muted, fontSize: 14 }}>
                 {item.topic.name} · {pluralize(messages, "message")}
               </Text>
             </PressableCard>

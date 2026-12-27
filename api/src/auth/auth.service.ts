@@ -20,6 +20,9 @@ import type { AuthenticatedUser } from './decorators/current-user.decorator';
 import { ReferralsService } from '../referrals/referrals.service';
 import { createNotification } from '../notifications/notifications.service';
 
+/** What the verification email's web page found: confirmed now, confirmed earlier, too old, or not a real link. */
+export type LinkVerificationResult = 'verified' | 'already' | 'expired' | 'invalid';
+
 const BCRYPT_ROUNDS = 12;
 const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
@@ -185,6 +188,30 @@ export class AuthService {
     return rawToken;
   }
 
+  /**
+   * The verification email's web page: confirms the address and reports what happened, without throwing.
+   * A link that was already used (for example opened twice, or opened first by the email app's link scanner)
+   * reports "already" when the account is verified, so nobody is told their good link failed.
+   */
+  async verifyEmailFromLink(rawToken: string): Promise<LinkVerificationResult> {
+    const token = await this.prisma.authToken.findUnique({ where: { tokenHash: this.hashToken(rawToken) }, select: { type: true, consumedAt: true, expiresAt: true, userId: true } });
+    if (!token || token.type !== AuthTokenType.EMAIL_VERIFICATION) return 'invalid';
+    if (token.consumedAt || token.expiresAt <= new Date()) {
+      const user = await this.prisma.user.findUnique({ where: { id: token.userId }, select: { emailVerifiedAt: true } });
+      if (user?.emailVerifiedAt) return 'already';
+      return token.consumedAt ? 'invalid' : 'expired';
+    }
+    try {
+      await this.verifyEmail({ token: rawToken });
+      return 'verified';
+    } catch (error) {
+      // Opened twice at the same moment: the other request verified it.
+      const user = await this.prisma.user.findUnique({ where: { id: token.userId }, select: { emailVerifiedAt: true } });
+      if (user?.emailVerifiedAt) return 'already';
+      throw error;
+    }
+  }
+
   async verifyEmail(dto: VerifyEmailDto): Promise<{ message: string }> {
     const tokenHash = this.hashToken(dto.token);
     const token = await this.prisma.authToken.findUnique({ where: { tokenHash } });
@@ -308,6 +335,9 @@ export class AuthService {
       }),
     ]);
     const isVerification = type === AuthTokenType.EMAIL_VERIFICATION;
+    // Verification links open a page on this server that confirms the email by itself (see
+    // VerifyEmailPageController), unless an https verification address is configured.
+    const verificationPage = isVerification ? this.verificationPageUrl(rawToken) : null;
     const defaultUrl = isVerification ? 'guidanceplus://verify' : 'guidanceplus://reset-password';
     const configuredUrl = this.config
       .get<string>(isVerification ? 'AUTH_VERIFICATION_URL' : 'AUTH_PASSWORD_RESET_URL')
@@ -317,14 +347,29 @@ export class AuthService {
     const legacyVerificationUrl = isVerification
       ? this.config.get<string>('AUTH_ACTION_BASE_URL')?.trim()
       : undefined;
-    const base = (configuredUrl || legacyVerificationUrl || defaultUrl).replace(/\/$/, '');
-    const actionUrl = `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
+    const httpsConfigured = [configuredUrl, legacyVerificationUrl].find((value) => value && /^https:\/\//i.test(value));
+    const base = (httpsConfigured || configuredUrl || legacyVerificationUrl || defaultUrl).replace(/\/$/, '');
+    const actionUrl = !httpsConfigured && verificationPage ? verificationPage : `${base}${base.includes('?') ? '&' : '?'}token=${encodeURIComponent(rawToken)}`;
     await this.mail.sendActionEmail(
       email,
       type === AuthTokenType.EMAIL_VERIFICATION ? 'Verify your Mentorship+ email' : 'Reset your Mentorship+ password',
       actionUrl,
       type === AuthTokenType.EMAIL_VERIFICATION ? 'verify' : 'reset',
     );
+  }
+
+  /**
+   * The web address of this API as people's phones see it: PUBLIC_API_URL if set (for example
+   * https://mentorship-x1fa.onrender.com/api/v1), otherwise Render's own RENDER_EXTERNAL_URL plus the API prefix.
+   * Null when neither is known (local development), and the email then links straight to the app as before.
+   */
+  private verificationPageUrl(rawToken: string): string | null {
+    const explicit = this.config.get<string>('PUBLIC_API_URL')?.trim().replace(/\/+$/, '');
+    const render = this.config.get<string>('RENDER_EXTERNAL_URL')?.trim().replace(/\/+$/, '');
+    const prefix = (this.config.get<string>('API_PREFIX') ?? 'api/v1').replace(/^\/+|\/+$/g, '');
+    const base = explicit || (render ? `${render}/${prefix}` : '');
+    if (!/^https:\/\//i.test(base)) return null;
+    return `${base}/verify-email/${encodeURIComponent(rawToken)}`;
   }
 
   private hashToken(token: string): string {

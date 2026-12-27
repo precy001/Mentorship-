@@ -79,7 +79,7 @@ export function AudienceField({
     onChange(isEveryone(suggested) ? fallback : suggested);
   };
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       <FieldLabel label="Who is this for?" required />
       <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Chip label="Everyone" icon="people-outline" accessibilityRole="radio" selected={everyone} disabled={disabled} onPress={() => onChange({ audienceCategories: [], audienceSubcategories: [] })} />
@@ -91,7 +91,7 @@ export function AudienceField({
         return (
           <View key={category.id} style={{ gap: 8, backgroundColor: colors.surfaceSecondary, borderRadius: radii.md, padding: 12 }}>
             <Chip label={`All in ${category.name}`} icon={wholeCategory ? "checkmark-circle" : "ellipse-outline"} accessibilityRole="checkbox" selected={wholeCategory} disabled={disabled} onPress={() => toggle("audienceCategories", category.slug)} />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {category.subcategories.map((sub) => (
                 <Chip
                   key={sub.id}
@@ -305,7 +305,7 @@ export function DatePickerField({
       <FieldMessage error={error} helper={helper} />
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Close calendar" style={[styles.backdrop, { justifyContent: "center", padding: 22 }]} onPress={() => setOpen(false)}>
+        <Pressable accessibilityLabel="Close calendar" style={[styles.backdrop, { justifyContent: "center", padding: 24 }]} onPress={() => setOpen(false)}>
           <Pressable style={styles.calendar} onPress={() => undefined}>
             <Text accessibilityRole="header" style={styles.sheetTitle}>
               {label}
@@ -509,9 +509,9 @@ export function ImageUploadField({
     <View style={styles.wrap}>
       <FieldLabel label={label} optional />
       {previewUri ? (
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: 12 }}>
           <SmartImage uri={previewUri} aspectRatio={aspect[0] / aspect[1]} accessibilityLabel={`${label} preview`} />
-          <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flexDirection: "row", gap: 12 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Replace image" disabled={disabled || picking} onPress={() => void choose()} style={[styles.imageButton, (disabled || picking) && { opacity: 0.5 }]}>
               <Ionicons name="swap-horizontal" size={16} color={colors.primaryDark} />
               <Text style={styles.imageButtonText}>{picking ? "Opening…" : "Replace"}</Text>
@@ -552,8 +552,8 @@ export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () =
         top: insets.top + 8,
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        padding: 14,
+        gap: 12,
+        padding: 16,
         borderRadius: 16,
         backgroundColor: success ? colors.successBg : colors.errorBg,
         borderWidth: 1,
@@ -567,7 +567,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () =
       }}
     >
       <Ionicons name={success ? "checkmark-circle" : "alert-circle"} size={20} color={success ? colors.success : colors.error} />
-      <Text style={{ flex: 1, color: success ? colors.success : colors.error, fontWeight: "700", lineHeight: 19 }}>{toast.message}</Text>
+      <Text style={{ flex: 1, color: success ? colors.success : colors.error, fontWeight: "700", lineHeight: 20 }}>{toast.message}</Text>
     </Pressable>
   );
 }
@@ -576,23 +576,23 @@ export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () =
 
 const styles = themed(() => StyleSheet.create({
   wrap: { gap: 8, marginBottom: 8 },
-  label: { fontSize: 13, fontWeight: "700", color: colors.ink },
+  label: { fontSize: 14, fontWeight: "700", color: colors.ink },
   required: { color: colors.error, fontWeight: "800" },
   optional: { color: colors.muted, fontWeight: "500" },
-  error: { color: colors.error, fontSize: 12, lineHeight: 17, fontWeight: "600" },
-  helper: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  control: { minHeight: 54, borderRadius: 16, borderWidth: 1, borderColor: colors.controlBorder, backgroundColor: colors.inputBg, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  error: { color: colors.error, fontSize: 12, lineHeight: 16, fontWeight: "600" },
+  helper: { color: colors.muted, fontSize: 12, lineHeight: 16 },
+  control: { minHeight: 54, borderRadius: 16, borderWidth: 1, borderColor: colors.controlBorder, backgroundColor: colors.inputBg, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   controlError: { borderColor: colors.error, backgroundColor: colors.errorInputBg },
-  controlText: { flex: 1, fontSize: 15, color: colors.ink },
+  controlText: { flex: 1, fontSize: 16, color: colors.ink },
   backdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: "flex-end" },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingBottom: 28, gap: 12 },
-  sheetTitle: { fontSize: 18, fontWeight: "800", color: colors.ink },
-  option: { minHeight: 50, paddingHorizontal: 14, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  optionText: { fontSize: 15, color: colors.ink, flexShrink: 1 },
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 24, paddingBottom: 32, gap: 12 },
+  sheetTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", color: colors.ink },
+  option: { minHeight: 50, paddingHorizontal: 16, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  optionText: { fontSize: 16, color: colors.ink, flexShrink: 1 },
   sheetActions: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 4 },
-  sheetButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 18, borderRadius: 12, backgroundColor: colors.surfaceSecondary },
+  sheetButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.surfaceSecondary },
   sheetButtonText: { color: colors.ink, fontWeight: "700" },
-  calendar: { backgroundColor: colors.surface, borderRadius: 24, padding: 20, gap: 10, borderWidth: 1, borderColor: colors.panelBorder },
+  calendar: { backgroundColor: colors.surface, borderRadius: 24, padding: 24, gap: 12, borderWidth: 1, borderColor: colors.panelBorder },
   monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginVertical: 4 },
   monthLabel: { fontSize: 16, fontWeight: "800", color: colors.ink },
   navButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
@@ -600,8 +600,8 @@ const styles = themed(() => StyleSheet.create({
   dayCell: { width: "14.28%", height: 42, alignItems: "center", justifyContent: "center" },
   dayBubble: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   yearGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 8 },
-  yearCell: { width: "22%", minHeight: 44, justifyContent: "center", paddingVertical: 10, borderRadius: 12, alignItems: "center", backgroundColor: colors.surfaceSecondary },
+  yearCell: { width: "22%", minHeight: 44, justifyContent: "center", paddingVertical: 12, borderRadius: 12, alignItems: "center", backgroundColor: colors.surfaceSecondary },
   dropzone: { minHeight: 112, borderRadius: 18, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.brandDash, backgroundColor: colors.brandTint, alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
-  imageButton: { flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.brandBorder, backgroundColor: colors.brandTint, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
-  imageButtonText: { color: colors.primaryDark, fontWeight: "800", fontSize: 13 },
+  imageButton: { flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: colors.brandBorder, backgroundColor: colors.brandTint, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  imageButtonText: { color: colors.primaryDark, fontWeight: "800", fontSize: 14 },
 }));

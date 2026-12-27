@@ -126,7 +126,7 @@ export default function RegisterLga() {
       {lgas.length ? (
         <Card style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", backgroundColor: colors.brandSurface, borderColor: colors.brandSurface }}>
           <Ionicons name="information-circle-outline" size={20} color={colors.primary} style={{ marginTop: 1 }} />
-          <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>
+          <Text style={{ color: colors.ink, flex: 1, fontSize: 14, lineHeight: 20 }}>
             Sign-up is open in Local Government Areas that have partnered with Dabyles
             {lgas.length === 1 ? `: currently ${lgas[0].lga} LGA` : ""}. More areas will open as new partners join.
           </Text>
@@ -143,7 +143,7 @@ export default function RegisterLga() {
 
       {lgas.length > 8 ? <SearchField value={search} onChangeText={setSearch} placeholder="Search your LGA" accessibilityLabel="Search LGAs" /> : null}
 
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: 12 }}>
         {visible.map((item) => {
           const active = selectedLga === item.lga;
           return (
@@ -162,10 +162,10 @@ export default function RegisterLga() {
                 accessibilityRole="radio"
                 accessibilityLabel={`${item.lga}, ${item.state} State, ${pluralize(item.lcdaCount, "LCDA option")}`}
                 accessibilityState={{ selected: active, checked: active }}
-                style={({ pressed }) => ({ minHeight: 64, padding: 15, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.88 : 1 })}
+                style={({ pressed }) => ({ minHeight: 64, padding: 16, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.88 : 1 })}
               >
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "800" }}>{item.lga}</Text>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>{item.lga}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>{item.state} State · {pluralize(item.lcdaCount, "LCDA option")}</Text>
                 </View>
                 <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: active ? colors.primary : colors.radioBorder, backgroundColor: active ? colors.primary : "transparent", alignItems: "center", justifyContent: "center" }}>
@@ -174,8 +174,8 @@ export default function RegisterLga() {
               </Pressable>
 
               {active ? (
-                <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 6 }}>
-                  <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 13, paddingHorizontal: 4, paddingTop: 4 }}>Select your LCDA</Text>
+                <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
+                  <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 14, paddingHorizontal: 4, paddingTop: 4 }}>Select your LCDA</Text>
                   {loadingLcdas ? <LoadingBlock label="Loading LCDAs…" /> : null}
                   {!!lcdaError && !loadingLcdas ? <ErrorState title="LCDAs unavailable" message={lcdaError} onRetry={() => void loadLcdas(item)} /> : null}
                   {!loadingLcdas && !lcdaError && !lcdas.length ? (
@@ -190,7 +190,7 @@ export default function RegisterLga() {
                         accessibilityRole="radio"
                         accessibilityLabel={lcda}
                         accessibilityState={{ selected: picked, checked: picked }}
-                        style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: picked ? colors.accentTint : colors.surface, borderWidth: 1, borderColor: picked ? colors.primary : colors.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, opacity: pressed ? 0.88 : 1 })}
+                        style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, borderRadius: 12, backgroundColor: picked ? colors.accentTint : colors.surface, borderWidth: 1, borderColor: picked ? colors.primary : colors.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, opacity: pressed ? 0.88 : 1 })}
                       >
                         <Text style={{ color: colors.ink, fontSize: 14, fontWeight: picked ? "800" : "500", flex: 1 }}>{lcda}</Text>
                         {picked ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
@@ -206,7 +206,7 @@ export default function RegisterLga() {
                     <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: confirmed ? colors.primary : colors.surface, borderWidth: 1.5, borderColor: confirmed ? colors.primary : "#CBD5E1", alignItems: "center", justifyContent: "center" }}>
                       {confirmed ? <Ionicons name="checkmark" size={16} color={colors.white} /> : null}
                     </View>
-                    <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>I confirm that this is my correct LGA/LCDA area.</Text>
+                    <Text style={{ color: colors.ink, flex: 1, fontSize: 14, lineHeight: 20 }}>I confirm that this is my correct LGA/LCDA area.</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -219,7 +219,7 @@ export default function RegisterLga() {
       </View>
 
       <Button title="Continue to profile" onPress={continueNext} disabled={loadingLgas || !!lgaError || !lgas.length || loadingLcdas} />
-      <Text style={{ color: colors.muted, textAlign: "center", fontSize: 12, lineHeight: 17 }}>
+      <Text style={{ color: colors.muted, textAlign: "center", fontSize: 12, lineHeight: 16 }}>
         Don’t see your area? It hasn’t partnered with Dabyles yet, so sign-up isn’t open there.
       </Text>
     </Screen>

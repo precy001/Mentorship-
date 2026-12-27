@@ -93,7 +93,7 @@ export function MenteeFeedbackPanel({ reloadSignal }: { reloadSignal: number }) 
       />
       {sessions === null && !loadError ? <LoadingBlock label="Loading sessions…" /> : null}
       {loadError && sessions === null ? (
-        <Card style={{ gap: 10 }}>
+        <Card style={{ gap: 12 }}>
           <Text style={{ color: colors.muted, lineHeight: 20 }}>{loadError}</Text>
           <Button title="Try again" variant="secondary" size="sm" icon="refresh" onPress={() => void load()} />
         </Card>
@@ -107,11 +107,11 @@ export function MenteeFeedbackPanel({ reloadSignal }: { reloadSignal: number }) 
         const name = session.member.displayName?.trim() || "Member";
         const first = name.split(/\s+/)[0];
         return (
-          <Card key={`${session.kind}-${session.id}`} style={{ gap: 10 }}>
-            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-              <View style={{ flex: 1, gap: 3 }}>
+          <Card key={`${session.kind}-${session.id}`} style={{ gap: 12 }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+              <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>{name}</Text>
-                <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 18 }}>
+                <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>
                   {session.kind === "appointment" ? `Appointment${session.topic ? ` · ${session.topic}` : ""}` : `${session.title}${session.topic ? ` · ${session.topic}` : ""}`}
                 </Text>
                 <Text style={{ color: colors.muted, fontSize: 12 }}>Completed {formatDateTime(session.endedAt)}</Text>
@@ -121,7 +121,7 @@ export function MenteeFeedbackPanel({ reloadSignal }: { reloadSignal: number }) 
 
             {!isOpen ? <Button title="Give feedback" icon="create-outline" size="sm" variant="secondary" disabled={busy} onPress={() => open(session)} /> : (
               <View style={{ gap: 12 }}>
-                <View style={{ gap: 6 }}>
+                <View style={{ gap: 8 }}>
                   <Text style={{ color: colors.ink, fontWeight: "700" }}>How engaged was {first}?</Text>
                   <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 4 }}>
                     {[1, 2, 3, 4, 5].map((value) => {
@@ -145,7 +145,7 @@ export function MenteeFeedbackPanel({ reloadSignal }: { reloadSignal: number }) 
                   <Text style={{ color: errors.engagement ? colors.error : colors.muted, fontSize: 12 }}>{errors.engagement || (draft.engagement ? ENGAGEMENT_LABELS[draft.engagement] : "Tap a star: 1 is not engaged, 5 is fully engaged.")}</Text>
                 </View>
 
-                <View style={{ gap: 6 }}>
+                <View style={{ gap: 8 }}>
                   <Text style={{ color: colors.ink, fontWeight: "700" }}>How are they progressing?</Text>
                   <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                     {PROGRESS_OPTIONS.map((value) => (
@@ -184,7 +184,7 @@ export function MenteeFeedbackPanel({ reloadSignal }: { reloadSignal: number }) 
                   <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: draft.followUp ? colors.primary : colors.surface, borderWidth: 1.5, borderColor: draft.followUp ? colors.primary : colors.radioBorder, alignItems: "center", justifyContent: "center" }}>
                     {draft.followUp ? <Ionicons name="checkmark" size={16} color={colors.white} /> : null}
                   </View>
-                  <Text style={{ color: colors.ink, flex: 1, fontSize: 13, lineHeight: 19 }}>Flag for follow-up: an administrator should check in with this mentee.</Text>
+                  <Text style={{ color: colors.ink, flex: 1, fontSize: 14, lineHeight: 20 }}>Flag for follow-up: an administrator should check in with this mentee.</Text>
                 </Pressable>
 
                 <ButtonRow>

@@ -49,7 +49,7 @@ export function HomeCarousel({ children, footerAction }: {
 
   // The same outer view in every case, so its size is always measured (also when news arrives after the first draw).
   return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ gap: 10 }}>
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ gap: 12 }}>
       {count <= 1 ? slides : null}
       {count > 1 && width > 0 ? (
         <ScrollView
@@ -81,7 +81,7 @@ export function HomeCarousel({ children, footerAction }: {
               accessibilityState={{ selected: i === current }}
               onPress={() => goTo(i)}
               hitSlop={6}
-              style={{ paddingVertical: 10, paddingHorizontal: 3 }}
+              style={{ paddingVertical: 12, paddingHorizontal: 4 }}
             >
               <View style={{ width: i === current ? 20 : 7, height: 7, borderRadius: 4, backgroundColor: i === current ? colors.primary : colors.line }} />
             </Pressable>
@@ -89,7 +89,7 @@ export function HomeCarousel({ children, footerAction }: {
         </View>
         {footerAction ? (
           <Pressable accessibilityRole="button" onPress={footerAction.onPress} hitSlop={8} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32, opacity: pressed ? 0.7 : 1 })}>
-            <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 13 }}>{footerAction.label}</Text>
+            <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>{footerAction.label}</Text>
             <Ionicons name="arrow-forward" size={14} color={colors.primary} />
           </Pressable>
         ) : null}
@@ -108,7 +108,7 @@ export function NewsSlide({ item, isNew, onPress }: { item: NewsPost; isNew: boo
       accessibilityHint="Opens this update"
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1, borderRadius: 24, padding: 22, gap: 10, backgroundColor: colors.primary, borderWidth: 1, borderColor: colors.primary,
+        flex: 1, borderRadius: 24, padding: 24, gap: 12, backgroundColor: colors.primary, borderWidth: 1, borderColor: colors.primary,
         ...shadows.raised, opacity: pressed ? 0.94 : 1,
       })}
     >
@@ -117,14 +117,14 @@ export function NewsSlide({ item, isNew, onPress }: { item: NewsPost; isNew: boo
           <Ionicons name={item.pinned ? "pin-outline" : "megaphone-outline"} size={22} color={colors.white} />
         </View>
         {isNew || item.pinned ? (
-          <View style={{ backgroundColor: isNew ? colors.mint : "rgba(255,255,255,0.18)", borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}>
+          <View style={{ backgroundColor: isNew ? colors.mint : "rgba(255,255,255,0.18)", borderRadius: 99, paddingHorizontal: 12, paddingVertical: 4 }}>
             <Text style={{ color: isNew ? colors.navy : colors.white, fontWeight: "800", fontSize: 12 }}>{isNew ? "New" : "Pinned"}</Text>
           </View>
         ) : null}
       </View>
-      <Text style={{ color: colors.mint, fontWeight: "700", fontSize: 13 }}>News & updates{date ? ` · ${date}` : ""}</Text>
-      <Text numberOfLines={2} style={{ color: colors.white, fontSize: 22, lineHeight: 29, fontWeight: "800", letterSpacing: -0.4 }}>{item.title}</Text>
-      <Text numberOfLines={2} style={{ color: colors.onDark, fontSize: 14, lineHeight: 21 }}>{excerpt(item.body, 140)}</Text>
+      <Text style={{ color: colors.mint, fontWeight: "700", fontSize: 14 }}>News & updates{date ? ` · ${date}` : ""}</Text>
+      <Text numberOfLines={2} style={{ color: colors.white, fontSize: 24, lineHeight: 32, fontWeight: "800", letterSpacing: -0.4 }}>{item.title}</Text>
+      <Text numberOfLines={2} style={{ color: colors.onDark, fontSize: 14, lineHeight: 20 }}>{excerpt(item.body, 140)}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, marginTop: "auto" }}>
         <Text style={{ color: colors.mint, fontWeight: "800", fontSize: 14 }}>Read update</Text>
         <Ionicons name="arrow-forward" size={16} color={colors.mint} />

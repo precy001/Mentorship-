@@ -58,7 +58,7 @@ export default function PoliciesScreen() {
           >
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>Next · {next.label}</Text>
-              <Text style={{ color: colors.ink, fontSize: 15, fontWeight: "800" }}>{next.title}</Text>
+              <Text style={{ color: colors.ink, fontSize: 16, fontWeight: "800" }}>{next.title}</Text>
             </View>
             <Ionicons name="arrow-forward" size={18} color={colors.primary} />
           </Pressable>
@@ -71,7 +71,7 @@ export default function PoliciesScreen() {
     <Screen>
       <BackLink onPress={back} />
       <Heading title="Policy & Guidelines" subtitle={`${POLICY_TITLE}: ${POLICY_SUBTITLE}. ${versionLine()}.`} />
-      <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 21 }}>
+      <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>
         By registering, accessing or using the Platform, you agree to these Terms, the Privacy Notice and the applicable Codes and Policies in this pack.
       </Text>
       <ListGroup>
@@ -92,16 +92,16 @@ export default function PoliciesScreen() {
 
 function PartView({ part }: { part: PolicyPart }) {
   return (
-    <View style={{ gap: 18 }}>
-      <View style={{ gap: 6 }}>
-        <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "800", letterSpacing: 0.4 }}>{part.label.toUpperCase()}</Text>
-        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.5 }}>{part.title}</Text>
-        {part.versioned ? <Text style={{ color: colors.muted, fontSize: 13 }}>{versionLine()}</Text> : null}
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 8 }}>
+        <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "800", letterSpacing: 0.4 }}>{part.label.toUpperCase()}</Text>
+        <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: "800", letterSpacing: -0.5 }}>{part.title}</Text>
+        {part.versioned ? <Text style={{ color: colors.muted, fontSize: 14 }}>{versionLine()}</Text> : null}
       </View>
       {part.intro?.map((block, i) => <Block key={`intro-${i}`} block={block} />)}
       {part.sections.map((section) => (
-        <Card key={section.title} style={{ gap: 10 }}>
-          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, lineHeight: 22, fontWeight: "800" }}>{section.title}</Text>
+        <Card key={section.title} style={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: "800" }}>{section.title}</Text>
           {section.blocks.map((block, i) => <Block key={i} block={block} />)}
         </Card>
       ))}
@@ -109,13 +109,13 @@ function PartView({ part }: { part: PolicyPart }) {
   );
 }
 
-const bodyText = themed(() => ({ color: colors.ink, fontSize: 15, lineHeight: 23 }) as const);
+const bodyText = themed(() => ({ color: colors.ink, fontSize: 16, lineHeight: 24 }) as const);
 
 function Block({ block }: { block: PolicyBlock }) {
   if (block.type === "paragraph") return <Text selectable style={bodyText}>{block.text}</Text>;
   if (block.type === "statement") {
     return (
-      <View style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
+      <View style={{ flexDirection: "row", gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.surfaceSecondary }}>
         <Ionicons name="square-outline" size={20} color={colors.muted} style={{ marginTop: 1 }} />
         <Text selectable style={[bodyText, { flex: 1 }]}>{block.text}</Text>
       </View>
@@ -124,7 +124,7 @@ function Block({ block }: { block: PolicyBlock }) {
   return (
     <View style={{ gap: 8 }}>
       {block.items.map((item, i) => (
-        <View key={i} style={{ flexDirection: "row", gap: 10 }}>
+        <View key={i} style={{ flexDirection: "row", gap: 12 }}>
           <Text style={[bodyText, { minWidth: 18, color: colors.primary, fontWeight: "800" }]}>{block.type === "numbered" ? `${i + 1}.` : "•"}</Text>
           <Text selectable style={[bodyText, { flex: 1 }]}>{item}</Text>
         </View>

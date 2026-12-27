@@ -105,27 +105,27 @@ export default function VerifyEmailScreen() {
         />
 
         {verifying ? (
-          <Card style={{ alignItems: "center", gap: 12, paddingVertical: 28 }}>
+          <Card style={{ alignItems: "center", gap: 12, paddingVertical: 32 }}>
             <ActivityIndicator color={colors.primary} />
-            <Text accessibilityRole="progressbar" style={{ color: colors.ink, fontSize: 15, fontWeight: "700" }}>Confirming your email…</Text>
-            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center" }}>This can take up to a minute if the server is waking up.</Text>
+            <Text accessibilityRole="progressbar" style={{ color: colors.ink, fontSize: 16, fontWeight: "700" }}>Confirming your email…</Text>
+            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: "center" }}>This can take up to a minute if the server is waking up.</Text>
           </Card>
         ) : null}
 
         {status.kind === "verified" ? (
-          <Card style={{ gap: 14 }}>
-            <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+          <Card style={{ gap: 16 }}>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
               <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-              <Text style={{ color: colors.ink, flex: 1, fontSize: 15, lineHeight: 22 }}>{status.message}</Text>
+              <Text style={{ color: colors.ink, flex: 1, fontSize: 16, lineHeight: 24 }}>{status.message}</Text>
             </View>
             <Button title={app.user ? "Continue" : "Continue to sign in"} icon="arrow-forward" onPress={continueAfterVerify} />
           </Card>
         ) : null}
 
         {status.kind === "failed" ? (
-          <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, backgroundColor: colors.errorBg, padding: 14, borderRadius: 16 }}>
+          <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 12, backgroundColor: colors.errorBg, padding: 16, borderRadius: 16 }}>
             <Ionicons name="alert-circle-outline" size={20} color={colors.error} />
-            <Text style={{ color: colors.error, flex: 1, lineHeight: 19, fontSize: 13, fontWeight: "600" }}>{status.message}</Text>
+            <Text style={{ color: colors.error, flex: 1, lineHeight: 20, fontSize: 14, fontWeight: "600" }}>{status.message}</Text>
           </View>
         ) : null}
 

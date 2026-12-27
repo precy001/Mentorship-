@@ -51,12 +51,12 @@ export default function CounsellorInvite() {
       <IconBadge icon="people-outline" size={52} />
       <Heading title="Mentor invitation" subtitle="Accept your invitation to join the Mentorship+ mentoring team." />
       {!token ? (
-        <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, backgroundColor: colors.warningBg, padding: 14, borderRadius: 16 }}>
+        <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 12, backgroundColor: colors.warningBg, padding: 16, borderRadius: 16 }}>
           <Ionicons name="warning-outline" size={20} color={colors.warning} />
-          <Text style={{ color: colors.warning, flex: 1, lineHeight: 19, fontSize: 13, fontWeight: "600" }}>This invitation link is missing its token. Open the link from your invitation email again.</Text>
+          <Text style={{ color: colors.warning, flex: 1, lineHeight: 20, fontSize: 14, fontWeight: "600" }}>This invitation link is missing its token. Open the link from your invitation email again.</Text>
         </View>
       ) : null}
-      <Card style={{ gap: 14 }}>
+      <Card style={{ gap: 16 }}>
         {POINTS.map((point) => (
           <View key={point.text} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
             <Ionicons name={point.icon} size={20} color={colors.primary} />

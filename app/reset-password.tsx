@@ -61,9 +61,9 @@ export default function ResetPassword() {
         <Heading title="Choose a new password" subtitle="Your reset link is validated securely by the server." />
         <Card>
           {!token ? (
-            <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, backgroundColor: colors.warningBg, padding: 12, borderRadius: 14 }}>
+            <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 12, backgroundColor: colors.warningBg, padding: 12, borderRadius: 14 }}>
               <Ionicons name="warning-outline" size={20} color={colors.warning} />
-              <Text style={{ color: colors.warning, flex: 1, lineHeight: 19, fontSize: 13, fontWeight: "600" }}>This link is missing its token. Request a new password-reset email.</Text>
+              <Text style={{ color: colors.warning, flex: 1, lineHeight: 20, fontSize: 14, fontWeight: "600" }}>This link is missing its token. Request a new password-reset email.</Text>
             </View>
           ) : null}
           <Field

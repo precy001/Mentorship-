@@ -114,28 +114,28 @@ export default function ContentDetail() {
     <Button title="Back" variant="ghost" icon="chevron-back" size="sm" style={{ alignSelf: "flex-start", borderWidth: 0, paddingHorizontal: 0 }} onPress={() => leaveScreen(app.user?.role)} />
     <SmartImage uri={detail.imageUrl} fallbackSource={fallbackArt} aspectRatio={16 / 9} radius={20} fallbackIcon="image-outline" accessibilityLabel={`Image for ${detail.title}`} />
 
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Pill label={KIND_LABEL[detail.kind]} tone="purple" />
         {detail.pills.map((pill) => <Pill key={pill.label} label={pill.label} tone={pill.tone} />)}
         {detail.kind === "grant" && !detail.deadline ? <Pill label="Open all year" tone="blue" /> : null}
         {detail.deadline ? <DeadlineBadge deadline={detail.deadline} /> : null}
       </View>
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 26, lineHeight: 32, fontWeight: "800", letterSpacing: -0.6 }}>{detail.title}</Text>
+      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: "800", letterSpacing: -0.6 }}>{detail.title}</Text>
       {detail.provider ? <Text style={{ color: colors.primaryDark, fontSize: 14, fontWeight: "700" }}>{detail.provider}</Text> : null}
-      {detail.meta ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Ionicons name="time-outline" size={15} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 13 }}>{detail.meta}</Text></View> : null}
+      {detail.meta ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name="time-outline" size={15} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 14 }}>{detail.meta}</Text></View> : null}
     </View>
 
-    <View style={{ flexDirection: "row", gap: 10 }}>
+    <View style={{ flexDirection: "row", gap: 12 }}>
       <Button title={saved ? "Saved" : "Save"} icon={saved ? "heart" : "heart-outline"} variant="secondary" size="sm" style={{ flex: 1 }} onPress={toggleSave} />
       <Button title="Share" icon="share-social-outline" variant="secondary" size="sm" style={{ flex: 1 }} onPress={() => void share()} />
     </View>
 
-    <Text style={{ color: colors.ink, fontSize: 16, lineHeight: 25 }}>{detail.description}</Text>
+    <Text style={{ color: colors.ink, fontSize: 16, lineHeight: 24 }}>{detail.description}</Text>
 
-    {detail.eligibility ? <Card style={{ gap: 6 }}>
+    {detail.eligibility ? <Card style={{ gap: 8 }}>
       <Text style={{ color: colors.ink, fontWeight: "800" }}>{detail.kind === "grant" ? "Who can apply" : "Eligibility"}</Text>
-      <Text style={{ color: colors.muted, lineHeight: 21 }}>{detail.eligibility}</Text>
+      <Text style={{ color: colors.muted, lineHeight: 20 }}>{detail.eligibility}</Text>
     </Card> : null}
 
     {detail.deadline ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -144,9 +144,9 @@ export default function ContentDetail() {
     </View> : null}
 
     {detail.applyUrl ? <Button title={detail.kind === "resource" ? "Open link" : "Apply on the official site"} icon="open-outline" onPress={() => void openLink(detail.applyUrl!)} /> : null}
-    {detail.kind !== "resource" ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>Always confirm details and deadlines with the provider, and never pay anyone to apply for a grant or scholarship.</Text> : null}
+    {detail.kind !== "resource" ? <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>Always confirm details and deadlines with the provider, and never pay anyone to apply for a grant or scholarship.</Text> : null}
 
-    <Card style={{ gap: 10, backgroundColor: colors.brandSurface, borderColor: colors.brandBorder }}>
+    <Card style={{ gap: 12, backgroundColor: colors.brandSurface, borderColor: colors.brandBorder }}>
       <Text style={{ color: colors.ink, fontWeight: "800" }}>Want help with this?</Text>
       <Text style={{ color: colors.muted, lineHeight: 20 }}>A mentor can help you plan your next step{detail.kind === "resource" ? "" : " or prepare your application"}.</Text>
       <Button title="Talk to a mentor" icon="chatbubble-ellipses-outline" size="sm" variant="secondary" onPress={() => router.push("/(student)/counselling")} />

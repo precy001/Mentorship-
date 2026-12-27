@@ -133,8 +133,8 @@ export default function Profile() {
             </View>
           </Pressable>
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 19, letterSpacing: -0.3 }} numberOfLines={2}>{app.user?.name || "Your account"}</Text>
-            <Text style={{ color: colors.muted, fontSize: 13 }} numberOfLines={1}>{app.user?.email || app.user?.role || "Member account"}</Text>
+            <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 20, lineHeight: 28, letterSpacing: -0.3 }} numberOfLines={2}>{app.user?.name || "Your account"}</Text>
+            <Text style={{ color: colors.muted, fontSize: 14 }} numberOfLines={1}>{app.user?.email || app.user?.role || "Member account"}</Text>
             {app.user?.subcategoryName || app.user?.categoryName ? <Pill label={app.user?.subcategoryName || app.user?.categoryName || ""} tone="blue" /> : null}
           </View>
         </View>
@@ -143,7 +143,7 @@ export default function Profile() {
 
       <Card>
         <Heading title="Personal details" small subtitle="Keep your details up to date. Your email address cannot be changed here." />
-        {ninMissing ? <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, backgroundColor: colors.warningBg, padding: 12, borderRadius: 14 }}><Ionicons name="card-outline" size={18} color={colors.warning} /><Text style={{ color: colors.warning, flex: 1, fontSize: 13, fontWeight: "600", lineHeight: 18 }}>Add your NIN below and tap Save details to complete your profile.</Text></View> : null}
+        {ninMissing ? <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 12, backgroundColor: colors.warningBg, padding: 12, borderRadius: 14 }}><Ionicons name="card-outline" size={18} color={colors.warning} /><Text style={{ color: colors.warning, flex: 1, fontSize: 14, fontWeight: "600", lineHeight: 20 }}>Add your NIN below and tap Save details to complete your profile.</Text></View> : null}
         <Field label="Full name" value={name} onChangeText={setName} required maxLength={160} autoCapitalize="words" textContentType="name" editable={!savingDetails} error={showDetailErrors ? detailErrors.name : null} />
         <Field label="Phone number" optional value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={24} textContentType="telephoneNumber" placeholder="+2348012345678" editable={!savingDetails} error={showDetailErrors ? detailErrors.phone : null} />
         <DatePickerField label="Date of birth" optional value={dob} onChange={setDob} minDate={oldest} maxDate={youngest} defaultView={`${today.getFullYear() - 20}-01-01`} error={showDetailErrors ? detailErrors.dob : null} />
@@ -160,15 +160,15 @@ export default function Profile() {
         {app.user?.categoryName ? (
           <View accessible accessibilityLabel={`Current membership: ${app.user.categoryName}${app.user.subcategoryName ? `, ${app.user.subcategoryName}` : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.brandSurface, padding: 12, borderRadius: 14 }}>
             <Ionicons name="ribbon-outline" size={18} color={colors.primary} />
-            <Text style={{ color: colors.ink, fontSize: 13, flex: 1 }}>Current: <Text style={{ fontWeight: "800" }}>{app.user.categoryName}{app.user.subcategoryName ? ` · ${app.user.subcategoryName}` : ""}</Text></Text>
+            <Text style={{ color: colors.ink, fontSize: 14, flex: 1 }}>Current: <Text style={{ fontWeight: "800" }}>{app.user.categoryName}{app.user.subcategoryName ? ` · ${app.user.subcategoryName}` : ""}</Text></Text>
           </View>
         ) : null}
-        <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>Category</Text>
+        <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 14 }}>Category</Text>
         <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {categories.map(category => <Chip key={category.id} label={category.name} accessibilityRole="radio" selected={categoryId === category.id} onPress={() => { setCategoryId(category.id); setSubcategoryId(""); }} />)}
         </View>
         {selectedCategory ? <>
-          <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>Subcategory</Text>
+          <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 14 }}>Subcategory</Text>
           <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {selectedCategory.subcategories.map(subcategory => <Chip key={subcategory.id} label={subcategory.name} accessibilityRole="radio" selected={subcategoryId === subcategory.id} onPress={() => setSubcategoryId(subcategory.id)} />)}
           </View>

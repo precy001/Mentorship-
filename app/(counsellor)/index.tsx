@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Card, Button, ButtonRow, Pill, Avatar, HeroCard, SectionHeader, StatTile, Segmented, PressableCard, EmptyState, LoadingBlock, UnreadBadge, ListGroup, ListRow } from "@/src/components/UI";
+import { Screen, Card, Button, ButtonRow, Pill, Avatar, SectionHeader, StatTile, Segmented, PressableCard, EmptyState, LoadingBlock, UnreadBadge, ListGroup, ListRow } from "@/src/components/UI";
 import { colors } from "@/src/lib/theme";
 import { appointmentTone, availabilityTone, discussionIsClosed, discussionTone, formatDateTime, humanize, pluralize } from "@/src/lib/format";
 import { useApp } from "@/src/context/AppContext";
@@ -14,6 +14,7 @@ import { useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
 import { apiCounsellorMe, apiCounsellorSetAvailability, apiListDiscussions, apiListAppointments, apiUpdateAppointmentStatus, apiRescheduleAppointment, CounsellorSelf, DiscussionRecord, AppointmentRecord } from "@/src/lib/api";
 import { useTheme } from "@/src/context/ThemeContext";
+import { GlassAvatarRing, GlassIconButton, GlassPill, Hero } from "@/src/components/Hero";
 import { AppearanceSetting } from "@/src/components/AppearanceSetting";
 
 type Availability = "AVAILABLE" | "OFFLINE" | "ON_LEAVE";
@@ -80,22 +81,24 @@ export default function CounsellorWorkspace() {
   // Open conversations first, then closed ones, so nothing needing a reply is buried.
   const inbox = [...discussions].sort((a, b) => Number(discussionIsClosed(a.status)) - Number(discussionIsClosed(b.status)));
 
-  return <Screen onRefresh={onRefresh} refreshing={refreshing}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={48} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: colors.muted, fontSize: 13 }}>Welcome back</Text>
-        <Text accessibilityRole="header" numberOfLines={1} style={{ color: colors.ink, fontSize: 20, fontWeight: "800", letterSpacing: -0.4 }}>{app.user?.name || "Mentor"}</Text>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={app.unreadCount ? `Notifications, ${app.unreadCount} unread` : "Notifications"} onPress={() => router.push({ pathname: "/feature/[slug]", params: { slug: "notifications" } })} style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name="notifications-outline" size={21} color={colors.ink} />
-        {app.unreadCount > 0 ? <View style={{ position: "absolute", right: 3, top: 3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}><Text style={{ color: colors.white, fontSize: 10, fontWeight: "800" }}>{app.unreadCount > 9 ? "9+" : app.unreadCount}</Text></View> : null}
-      </Pressable>
-      <Button title="Sign out" variant="ghost" size="sm" icon="log-out-outline" onPress={signOut} />
-    </View>
-
-    <HeroCard tone="primary" icon="people-outline" title="Support within your assigned topics." body={`Only discussions assigned to your account are shown here. Your active caseload is limited to ${CAPACITY}.`} />
-
+  return <Screen
+    onRefresh={onRefresh}
+    refreshing={refreshing}
+    hero={
+      <Hero
+        left={<GlassAvatarRing><Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={48} /></GlassAvatarRing>}
+        right={<>
+          <GlassIconButton icon="notifications-outline" label="Notifications" badge={app.unreadCount} onPress={() => router.push({ pathname: "/feature/[slug]", params: { slug: "notifications" } })} />
+          <GlassIconButton icon="log-out-outline" label="Sign out" onPress={signOut} />
+        </>}
+        eyebrow="Welcome back"
+        title={app.user?.name || "Mentor"}
+        subtitle={`Only discussions assigned to you appear here. You can hold up to ${CAPACITY} at a time.`}
+      >
+        {loading ? null : <GlassPill icon={profile?.availability === "AVAILABLE" ? "radio-button-on" : "moon-outline"} label={humanize(profile?.availability || "OFFLINE")} />}
+      </Hero>
+    }
+  >
     {loading ? <LoadingBlock label="Loading your workspace…" /> : <>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
         <StatTile icon="pricetags-outline" label="Assigned topics" value={profile?.topics.length ?? 0} />
@@ -115,7 +118,7 @@ export default function CounsellorWorkspace() {
           }}
           options={[{ label: "Available", value: "AVAILABLE" }, { label: "Offline", value: "OFFLINE" }, { label: "On leave", value: "ON_LEAVE" }]}
         />
-        {atCapacity ? <Text style={{ color: colors.warning, fontSize: 13, lineHeight: 19 }}>You’re at your caseload limit of {CAPACITY}, so you can’t switch to Available until a discussion is completed.</Text> : null}
+        {atCapacity ? <Text style={{ color: colors.warning, fontSize: 14, lineHeight: 20 }}>You’re at your caseload limit of {CAPACITY}, so you can’t switch to Available until a discussion is completed.</Text> : null}
       </Card>
 
       <SectionHeader title="Your assigned topics" />
@@ -126,26 +129,26 @@ export default function CounsellorWorkspace() {
         const messages = item._count?.messages ?? 0;
         const unread = item.unreadCount ?? 0;
         return <PressableCard key={item.id} accessibilityLabel={`${item.title}. ${item.topic.name}. ${humanize(item.status)}. ${pluralize(messages, "message")}${unread ? `, ${unread} unread` : ""}.`} accessibilityHint="Opens the conversation" onPress={() => router.push({ pathname: "/discussion/[id]", params: { id: item.id } })} style={discussionIsClosed(item.status) ? { opacity: 0.8 } : undefined}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-            <Text style={{ color: colors.ink, fontWeight: unread ? "900" : "800", fontSize: 16, lineHeight: 22, flex: 1 }}>{item.title}</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+            <Text style={{ color: colors.ink, fontWeight: unread ? "900" : "800", fontSize: 16, lineHeight: 24, flex: 1 }}>{item.title}</Text>
             <UnreadBadge count={unread} />
             <Pill label={humanize(item.status)} tone={discussionTone(item.status)} />
           </View>
-          <Text style={{ color: colors.muted, fontSize: 13 }}>{item.topic.name} · {pluralize(messages, "message")}</Text>
+          <Text style={{ color: colors.muted, fontSize: 14 }}>{item.topic.name} · {pluralize(messages, "message")}</Text>
         </PressableCard>;
       }) : <EmptyState icon="chatbubbles-outline" title="No discussions yet" message="No discussions have been assigned to you yet." />}
 
       <SectionHeader title="Appointment requests" subtitle="Confirm, complete or record a no-show for your assigned sessions." />
       {appointments.length ? appointments.map(item => <Card key={item.id}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
           <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, flex: 1 }}>{item.member?.displayName || "Member"}</Text>
           <Pill label={humanize(item.status)} tone={appointmentTone(item.status)} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Ionicons name="calendar-outline" size={16} color={colors.muted} />
-          <Text style={{ color: colors.muted, flex: 1, fontSize: 13 }}>{item.topic?.name || "Mentoring"} · {formatDateTime(item.startsAt)}</Text>
+          <Text style={{ color: colors.muted, flex: 1, fontSize: 14 }}>{item.topic?.name || "Mentoring"} · {formatDateTime(item.startsAt)}</Text>
         </View>
-        {item.status === "RESCHEDULED" ? <Text style={{ color: colors.muted, fontSize: 13 }}>{item.rescheduledById === app.user?.id ? "Waiting for the member to confirm your proposed time." : "The member proposed a new time."}</Text> : null}
+        {item.status === "RESCHEDULED" ? <Text style={{ color: colors.muted, fontSize: 14 }}>{item.rescheduledById === app.user?.id ? "Waiting for the member to confirm your proposed time." : "The member proposed a new time."}</Text> : null}
         {item.status === "RESCHEDULED" && item.rescheduledById !== app.user?.id ? <Button title="Confirm new time" icon="checkmark" loading={updatingId === item.id} disabled={!!updatingId} onPress={() => void updateAppointment(item, "CONFIRMED", "Could not confirm")} /> : null}
         {["REQUESTED", "CONFIRMED", "RESCHEDULED"].includes(item.status) && new Date(item.startsAt).getTime() > Date.now() ? <Button title={reschedulingId === item.id ? "Hide reschedule" : "Propose new time"} icon="time-outline" variant="secondary" size="sm" disabled={!!updatingId} onPress={() => setReschedulingId(current => current === item.id ? null : item.id)} /> : null}
         {reschedulingId === item.id ? <RescheduleForm startsAt={item.startsAt} endsAt={item.endsAt} busy={updatingId === item.id} onSubmit={(a, b) => void proposeNewTime(item, a, b)} onClose={() => setReschedulingId(null)} /> : null}

@@ -98,19 +98,19 @@ export default function RegisterBiodata() {
   return <Screen>
     <BackLink />
     <StepProgress step={2} total={2} label="Your profile" />
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
       <Image source={require("../assets/guidance-logo.png")} style={{ width: 52, height: 52, borderRadius: 15 }} accessibilityElementsHidden importantForAccessibility="no" />
       <View style={{ flex: 1 }}><Heading title="Your profile" small subtitle="A few details to finish setting up your account." /></View>
     </View>
 
-    <View accessible accessibilityLabel={`Location confirmed: ${p.lga}, ${p.lcda}, ${p.state} State`} style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.successBg, borderRadius: 16, padding: 14 }}>
+    <View accessible accessibilityLabel={`Location confirmed: ${p.lga}, ${p.lcda}, ${p.state} State`} style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.successBg, borderRadius: 16, padding: 16 }}>
       <Ionicons name="location" size={20} color={colors.success} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: colors.success, fontWeight: "800", fontSize: 13 }}>Location confirmed</Text>
-        <Text style={{ color: colors.ink, fontSize: 13 }}>{p.lga} · {p.lcda}, {p.state} State</Text>
+        <Text style={{ color: colors.success, fontWeight: "800", fontSize: 14 }}>Location confirmed</Text>
+        <Text style={{ color: colors.ink, fontSize: 14 }}>{p.lga} · {p.lcda}, {p.state} State</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Change location" hitSlop={10} onPress={() => router.back()} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
-        <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 13 }}>Change</Text>
+        <Text style={{ color: colors.primary, fontWeight: "800", fontSize: 14 }}>Change</Text>
       </Pressable>
     </View>
 
@@ -121,7 +121,7 @@ export default function RegisterBiodata() {
       {!categoriesLoading && !categoriesError && categories.length === 0 ? <Text style={{ color: colors.warning, fontWeight: "600" }}>No categories are available yet.</Text> : null}
       {categories.map(category => <OptionCard key={category.id} title={category.name} description={category.description} selected={categoryId === category.id} disabled={busy} onPress={() => { setCategoryId(category.id); setSubcategoryId(""); clearError("category"); clearError("subcategory"); }} />)}
       {errors.category ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{errors.category}</Text> : null}
-      {selectedCategory ? <View style={{ gap: 8, paddingTop: 6 }}>
+      {selectedCategory ? <View style={{ gap: 8, paddingTop: 8 }}>
         <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 14 }}>Select your subcategory</Text>
         {selectedCategory.subcategories.map(sub => <OptionCard key={sub.id} title={sub.name} selected={subcategoryId === sub.id} disabled={busy} onPress={() => { setSubcategoryId(sub.id); clearError("subcategory"); }} />)}
         {errors.subcategory ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontSize: 12, fontWeight: "600" }}>{errors.subcategory}</Text> : null}
@@ -166,6 +166,6 @@ export default function RegisterBiodata() {
     </Card>
 
     <Button title={busy ? "Creating account…" : "Complete registration"} loading={busy} disabled={categoriesLoading} onPress={() => void finish()} />
-    <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, textAlign: "center" }}>Your details will be securely submitted to Mentorship+ for account creation.</Text>
+    <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16, textAlign: "center" }}>Your details will be securely submitted to Mentorship+ for account creation.</Text>
   </Screen>;
 }
