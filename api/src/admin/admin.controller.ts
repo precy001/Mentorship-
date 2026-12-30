@@ -71,8 +71,14 @@ export class AdminController {
   @Get('appointments') appointments(@CurrentUser() actor: AuthenticatedUser) { return this.admin.listAppointments(actor); }
   @Get('audit-logs') auditLogs(@CurrentUser() actor: AuthenticatedUser) { return this.admin.listAuditLogs(actor); }
   @Get('discussions/unassigned') unassignedDiscussions(@CurrentUser() actor: AuthenticatedUser) { return this.admin.listUnassignedDiscussions(actor); }
+  /** Mentor follow-up: are mentors replying to their members, and what happened to appointments. */
+  @Get('mentor-activity') mentorActivity(@CurrentUser() actor: AuthenticatedUser) { return this.admin.mentorActivity(actor); }
   @Post('discussions/:id/auto-assign') autoAssign(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.admin.autoAssignDiscussion(actor, id); }
-  @Get('topics') topics() { return this.admin.listTopics(); }
+  @Get('topics') topics(@CurrentUser() actor: AuthenticatedUser) { return this.admin.listTopics(actor); }
+  /** Trash icon: the Super Admin deletes a topic for every LGA, an LGA admin for their own LGA only. */
+  @Delete('topics/:id') deleteTopic(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.admin.deleteTopic(actor, id); }
+  /** An LGA admin brings back a topic they deleted for their LGA. */
+  @Post('topics/:id/restore') @Roles('ADMIN') restoreTopic(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.admin.restoreTopic(actor, id); }
   // Topics are shared by every LGA, so only the Super Admin creates them or switches them off.
   @Post('topics') @Roles('SUPER_ADMIN') createTopic(@CurrentUser() actor: AuthenticatedUser, @Body() dto: TopicDto) { return this.admin.createTopic(actor, dto.name, dto.description); }
   @Patch('topics/:id/active') @Roles('SUPER_ADMIN') topicActive(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() body: TopicActiveDto) { return this.admin.setTopicActive(actor, id, body.isActive); }

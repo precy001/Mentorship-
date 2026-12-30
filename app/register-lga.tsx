@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { AppAlert } from "@/src/lib/alert";
-import { Screen, Button, Card, BackLink, Heading, StepProgress, ErrorState, LoadingBlock, EmptyState, SearchField } from "@/src/components/UI";
+import { Screen, Button, Card, BackLink, Heading, StepProgress, ErrorState, LoadingBlock, EmptyState, SearchField, closeKeyboard } from "@/src/components/UI";
 import { colors, radii, spacing, type } from "@/src/lib/theme";
 import { ApiError, apiGetServiceLcdas, apiGetServiceLgas, apiGetSignUpAreas, SignUpArea } from "@/src/lib/api";
 import { areaMatches, areaShortName, areaTitle } from "@/src/lib/areas";
@@ -68,9 +68,11 @@ export default function RegisterLga() {
     setSelected(keyOf(area));
   };
 
-  const continueNext = () => {
+  const continueNext = async () => {
     if (!chosen) return AppAlert.alert("Choose your area", "Select the LGA or LCDA where you live.");
     if (!confirmed) return AppAlert.alert("Confirm your area", "Please confirm that the selected LGA/LCDA is correct.");
+    // The search box may still have the keyboard open: let it close before the next screen slides in.
+    await closeKeyboard();
     router.push({
       pathname: "/register-biodata",
       params: { state: chosen.state, lga: chosen.lga, lcda: chosen.lcda, ...(typeof ref === "string" && ref.trim() ? { ref: ref.trim() } : {}) },
@@ -153,7 +155,7 @@ export default function RegisterLga() {
             </View>
             <Text style={{ ...type.callout, color: colors.ink, flex: 1 }}>I confirm that this is my correct LGA/LCDA.</Text>
           </Pressable>
-          <Button title="Continue to profile" onPress={continueNext} disabled={!confirmed} />
+          <Button title="Continue to profile" onPress={() => void continueNext()} disabled={!confirmed} />
         </Card>
       ) : null}
 
@@ -170,7 +172,7 @@ export default function RegisterLga() {
         <Card><Text style={{ ...type.callout, color: colors.muted, textAlign: "center" }}>No LGA or LCDA matches “{search.trim()}”.</Text></Card>
       ) : null}
 
-      {!chosen ? <Button title="Continue to profile" onPress={continueNext} disabled={loading || !!error || !areas.some((area) => area.open)} /> : null}
+      {!chosen ? <Button title="Continue to profile" onPress={() => void continueNext()} disabled={loading || !!error || !areas.some((area) => area.open)} /> : null}
     </Screen>
   );
 }

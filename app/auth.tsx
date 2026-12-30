@@ -3,7 +3,7 @@ import { Image, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
-import { Screen, Button, Field, BackLink, Segmented, Card, IconBadge } from "@/src/components/UI";
+import { Screen, Button, Field, BackLink, Segmented, Card, IconBadge, closeKeyboard } from "@/src/components/UI";
 import { colors } from "@/src/lib/theme";
 import { toAppUser, useApp } from "@/src/context/AppContext";
 import { apiLogin, apiResendVerification, SLOW_SERVER_HINT_MS } from "@/src/lib/api";
@@ -44,6 +44,8 @@ export default function AuthScreen() {
 
   const submit = async () => {
     if (mode === "signup") {
+      // The email field may have been focused before switching to Create account.
+      await closeKeyboard();
       router.push("/register-lga");
       return;
     }

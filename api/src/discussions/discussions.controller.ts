@@ -10,7 +10,7 @@ export class DiscussionsController {
   constructor(private readonly discussions: DiscussionsService) {}
   @Get('counsellor/me') counsellorMe(@CurrentUser() user: AuthenticatedUser) { return this.discussions.counsellorProfile(user.id); }
   @Patch('counsellor/availability') setAvailability(@CurrentUser() user: AuthenticatedUser, @Body() body: CounsellorAvailabilityBodyDto) { return this.discussions.setCounsellorAvailability(user.id, body.availability as CounsellorAvailability); }
-  @Get('topics') topics() { return this.discussions.listTopics(); }
+  @Get('topics') topics(@CurrentUser() user: AuthenticatedUser) { return this.discussions.listTopics(user); }
   @Post() create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateDiscussionDto) { return this.discussions.create(user, dto); }
   @Get() list(@CurrentUser() user: AuthenticatedUser) { return this.discussions.list(user); }
   /** Receipts: the app reports that new messages reached the device (two grey ticks for the sender). */

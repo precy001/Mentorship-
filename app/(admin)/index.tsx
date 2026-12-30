@@ -8,12 +8,13 @@ import { AudienceField, DatePickerField, ImageUploadField, SelectField, SmartIma
 import { InviteCounsellorCard } from "@/src/components/InviteCounsellorCard";
 import { AdminNewsPanel } from "@/src/components/AdminNewsPanel";
 import { AdminReportsPanel } from "@/src/components/AdminReportsPanel";
+import { MentorFollowUpPanel } from "@/src/components/MentorFollowUpPanel";
 import { colors, radii, spacing, type } from "@/src/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassIconButton, GlassTab, HeroBand } from "@/src/components/Hero";
 import { toAppUser, useApp } from "@/src/context/AppContext";
 import {
-  AdminAppointment, AdminDashboardStats, AdminGrant, AdminResource, AdminScholarship, AdminTopic, AdminUser, AuditLogRecord,
+  AdminAppointment, AdminDashboardStats, AdminGrant, AdminResource, AdminScholarship, AdminTopic, AdminUser, AuditLogRecord, MentorActivity,
   Audience, CounsellorRequest, LgaRef, MembershipCategory, PendingRating, ServiceAreaRecord, UnassignedDiscussion, lgaLabel,
   apiAdminApproveCounsellorRequest, apiAdminCounsellorRequests, apiAdminDeclineCounsellorRequest,
   apiAdminCreateGrant, apiAdminDeleteGrant, apiAdminGrants, apiAdminSetGrantActive, apiAdminUpdateGrant, apiGetMembershipCategories,
@@ -21,13 +22,14 @@ import {
   apiAdminCreateScholarship, apiAdminCreateTopic, apiAdminDashboard, apiAdminDeleteResource, apiAdminDeleteScholarship,
   apiAdminModerateRating, apiAdminPendingRatings, apiAdminResources, apiAdminScholarships,
   apiAdminServiceAreas, apiAdminSetAccountStatus, apiAdminDeleteAccount, apiAdminSetCounsellorAvailability, apiAdminSetResourceActive,
-  apiAdminSetRole, apiAdminSetScholarshipActive, apiAdminSetServiceAreaActive, apiAdminCreateServiceArea, apiAdminUpdateServiceArea, apiAdminDeleteServiceArea, apiAdminDeleteLga, apiAdminSetLgaActive, apiAdminRenameLga, apiAdminSetTopicActive, apiAdminTopics,
+  apiAdminSetRole, apiAdminSetScholarshipActive, apiAdminSetServiceAreaActive, apiAdminCreateServiceArea, apiAdminUpdateServiceArea, apiAdminDeleteServiceArea, apiAdminDeleteLga, apiAdminSetLgaActive, apiAdminRenameLga, apiAdminSetTopicActive, apiAdminTopics, apiAdminDeleteTopic, apiAdminRestoreTopic, apiAdminMentorActivity,
   apiAdminUnassignedDiscussions, apiAdminUpdateResource, apiAdminUpdateScholarship, apiAdminUploadContentImage, apiAdminUsers, apiMe,
 } from "@/src/lib/api";
 import { confirmAction, errorMessage, isSessionExpired, useToast } from "@/src/lib/feedback";
 import { DEFAULT_AUDIENCE, audienceLabel } from "@/src/lib/audience";
 import type { PickedImage } from "@/src/lib/imagePicker";
-import { mentorWording, roleLabel } from "@/src/lib/format";
+import { mentorWording, pluralize, roleLabel } from "@/src/lib/format";
+import { appointmentLine } from "@/src/lib/followUp";
 import { READ_MINUTES_MAX, READ_MINUTES_MIN, RESOURCE_CATEGORIES, SCHOLARSHIP_LEVELS, minutesFromReadTime, readTimeLabel, toOptions } from "@/src/lib/options";
 import {
   digitsOnly, endOfDayIso, formatDisplayDate, hasErrors, toDateString, validateChoice, validateDateString,
@@ -62,11 +64,15 @@ export default function AdminDashboard() {
   const unassignedAnchor = useRef<View>(null);
   const ratingsAnchor = useRef<View>(null);
   const topicsAnchor = useRef<View>(null);
+  const followUpAnchor = useRef<View>(null);
   const [jumpTo, setJumpTo] = useState<React.RefObject<View | null> | null>(null);
   const { toast, show: showToast, hide: hideToast } = useToast();
   const [section, setSection] = useState<AdminSection>("overview");
 
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
+  // Mentor follow-up (Mentoring): loaded on its own so an older server without it doesn't break the dashboard.
+  const [activity, setActivity] = useState<MentorActivity | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [topics, setTopics] = useState<AdminTopic[]>([]);
   const [resources, setResources] = useState<AdminResource[]>([]);
@@ -178,6 +184,10 @@ export default function AdminDashboard() {
   const refresh = useCallback(async () => {
     setLoading(true);
     const names = ["Dashboard", "Accounts", "Topics", "Resources", "Scholarships", "Service areas", "Ratings", "Unassigned discussions", "Appointments", "Audit trail", "Grants", "Membership groups", "Mentor requests"];
+    const follow = apiAdminMentorActivity().then(
+      (value) => { setActivity(value); setActivityError(null); },
+      (error) => setActivityError(errorMessage(error, "Mentor follow-up could not be loaded.")),
+    );
     const results = await Promise.allSettled([
       apiAdminDashboard(), apiAdminUsers(searchTerm.current, roleFilterRef.current || undefined), apiAdminTopics(), apiAdminResources(), apiAdminScholarships(),
       apiAdminServiceAreas(), apiAdminPendingRatings(), apiAdminUnassignedDiscussions(), apiAdminAppointments(), apiAdminAuditLogs(),
@@ -198,6 +208,7 @@ export default function AdminDashboard() {
     if (ap.status === "fulfilled") setAppointments(ap.value as AdminAppointment[]);
     if (au.status === "fulfilled") setAuditLogs(au.value as AuditLogRecord[]);
     setLoadErrors(results.flatMap((result, index) => (result.status === "rejected" ? [`${names[index]}: ${errorMessage(result.reason)}`] : [])));
+    await follow;
     setLoading(false);
   }, []);
 
@@ -277,7 +288,7 @@ export default function AdminDashboard() {
     if (!(await confirmAction({
       title: "Delete this account?",
       message: `${who} (${roleLabel(user.role)}) will be deleted permanently. Their name, email, phone, photo and personal records are erased and they can no longer sign in.${extra} Past conversations stay for the other person, shown as “Deleted account”. This is recorded in the audit trail and can’t be undone.`,
-      confirmText: "Delete account",
+      confirmText: "Delete",
       destructive: true,
     }))) return;
     await perform(`delete-${user.id}`, "Could not delete the account", () => apiAdminDeleteAccount(user.id), { title: "Account deleted", message: `${who}’s account was deleted. The deletion is recorded in the audit trail.` });
@@ -285,7 +296,7 @@ export default function AdminDashboard() {
 
   const assignAllTopics = async (user: AdminUser) => {
     const assigned = user.counsellorProfile?.topics.map((item) => item.topic.id) ?? [];
-    const next = assigned.length ? [] : topics.filter((topic) => topic.isActive).map((topic) => topic.id);
+    const next = assigned.length ? [] : topics.filter((topic) => topic.isActive && !topic.removedInArea).map((topic) => topic.id);
     if (!assigned.length && !next.length) return AppAlert.alert("No active topics", "Create or reactivate a mentoring topic first.");
     if (!(await confirmAction({ title: "Update mentor topics", message: assigned.length ? `Remove all topic assignments for ${user.email}?` : `Assign all active topics to ${user.email}?`, destructive: assigned.length > 0 }))) return;
     await perform(`topics-${user.id}`, "Assignment failed", () => apiAdminAssignTopics(user.id, next), { title: "Topics updated", message: assigned.length ? "All topic assignments were removed." : "All active topics were assigned." });
@@ -293,7 +304,7 @@ export default function AdminDashboard() {
 
   const toggleCounsellorTopic = async (user: AdminUser, topicId: string) => {
     const current = user.counsellorProfile?.topics.map((item) => item.topic.id) ?? [];
-    const activeCurrent = current.filter((id) => topics.some((topic) => topic.id === id && topic.isActive));
+    const activeCurrent = current.filter((id) => topics.some((topic) => topic.id === id && topic.isActive && !topic.removedInArea));
     const next = current.includes(topicId) ? activeCurrent.filter((id) => id !== topicId) : [...activeCurrent, topicId];
     await perform(`topic-${user.id}-${topicId}`, "Assignment failed", () => apiAdminAssignTopics(user.id, next), { title: "", message: "Mentor topics updated.", toast: true });
   };
@@ -318,6 +329,23 @@ export default function AdminDashboard() {
   const toggleTopic = async (topic: AdminTopic) => {
     if (topic.isActive && !(await confirmAction({ title: "Deactivate topic", message: `Members will no longer be able to choose “${topic.name}”. Existing discussions are kept.`, confirmText: "Deactivate", destructive: true }))) return;
     await perform(`topic-${topic.id}`, "Topic update failed", () => apiAdminSetTopicActive(topic.id, !topic.isActive), { title: "", message: `“${topic.name}” ${topic.isActive ? "deactivated" : "reactivated"}.`, toast: true });
+  };
+
+  /**
+   * Trash icon on a topic. Topics are shared by every LGA: the Super Admin deletes one for everyone, an LGA admin
+   * for their own LGA only (and can restore it). The server records it in the audit trail.
+   */
+  const deleteTopic = async (topic: AdminTopic) => {
+    const where = adminArea ? lgaLabel(adminArea) : "every LGA";
+    const message = isSuperAdmin
+      ? `“${topic.name}” will be deleted for every LGA. Members can no longer choose it and mentors lose it from their topics. Discussions and sessions already under way carry on, and past ones keep the topic’s name. Discussions still waiting for a mentor on this topic are closed and their members told. This can’t be undone.`
+      : `“${topic.name}” will be deleted for ${where} only; other LGAs keep it. Members in your LGA can no longer choose it and your mentors lose it from their topics. Discussions and sessions already under way carry on. Discussions still waiting for a mentor on this topic are closed and their members told. You can restore the topic later.`;
+    if (!(await confirmAction({ title: "Delete this topic?", message, confirmText: "Delete", destructive: true }))) return;
+    await perform(`topic-del-${topic.id}`, "Could not delete the topic", () => apiAdminDeleteTopic(topic.id), { title: "Topic deleted", message: isSuperAdmin ? `“${topic.name}” was deleted for every LGA. The deletion is recorded in the audit trail.` : `“${topic.name}” was deleted for ${where}. You can restore it from the list below. This is recorded in the audit trail.` });
+  };
+
+  const restoreTopic = async (topic: AdminTopic) => {
+    await perform(`topic-restore-${topic.id}`, "Could not restore the topic", () => apiAdminRestoreTopic(topic.id), { title: "", message: `“${topic.name}” is back for your LGA. Assign it to your mentors under Mentors.`, toast: true });
   };
 
   const toggleServiceArea = async (area: ServiceAreaRecord) => {
@@ -597,7 +625,10 @@ export default function AdminDashboard() {
   const keepY = (target: React.MutableRefObject<number>) => (event: LayoutChangeEvent) => { target.current = event.nativeEvent.layout.y; };
   const categoryOptions = toOptions(RESOURCE_CATEGORIES);
   const levelOptions = toOptions(SCHOLARSHIP_LEVELS);
-  const activeTopics = topics.filter((topic) => topic.isActive);
+  // An LGA admin's own LGA may have deleted some shared topics: those can't be given to its mentors.
+  const usableTopics = topics.filter((topic) => !topic.removedInArea);
+  const removedTopics = topics.filter((topic) => topic.removedInArea);
+  const activeTopics = usableTopics.filter((topic) => topic.isActive);
   const h = (title: string, subtitle: string) => <SectionHeader title={title} subtitle={subtitle} />;
   const title = (text: string, sub: string) => (
     <>
@@ -645,7 +676,8 @@ export default function AdminDashboard() {
     const timer = setTimeout(() => { scrollToView(scrollRef, jumpTo); setJumpTo(null); }, 150);
     return () => clearTimeout(timer);
   }, [jumpTo, section]);
-  const attention = pendingRatings.length + unassignedDiscussions.length + counsellorRequests.length;
+  const overdueReplies = activity?.summary.overdueReplies ?? 0;
+  const attention = pendingRatings.length + unassignedDiscussions.length + counsellorRequests.length + overdueReplies;
   const sections: { key: AdminSection; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
     { key: "accounts", label: isSuperAdmin ? "Accounts" : "Mentors" },
@@ -667,6 +699,7 @@ export default function AdminDashboard() {
     { label: "Active topics", value: stats.topics, icon: "pricetags-outline", onPress: () => openFromTile("counselling", { anchor: topicsAnchor }) },
     { label: "Open discussions", value: stats.openDiscussions, icon: "chatbubble-ellipses-outline", onPress: () => openFromTile("counselling", { anchor: unassignedAnchor }) },
     { label: "Upcoming appointments", value: stats.appointments, icon: "calendar-outline", onPress: () => openFromTile("counselling", { anchor: appointmentsAnchor }) },
+    ...(activity ? [{ label: "Waiting for a mentor’s reply", value: activity.summary.awaitingReply, icon: "hourglass-outline" as IconName, tone: (activity.summary.overdueReplies ? "red" : "amber") as "red" | "amber", highlight: activity.summary.overdueReplies > 0, onPress: () => openFromTile("counselling", { anchor: followUpAnchor }) }] : []),
     { label: "Ratings to review", value: stats.pendingRatings, icon: "star-half-outline", tone: "amber", highlight: stats.pendingRatings > 0, onPress: () => openFromTile("counselling", { anchor: ratingsAnchor }) },
     { label: "Published resources", value: stats.resources, icon: "book-outline", onPress: () => openFromTile("resources") },
     { label: "Published scholarships", value: stats.scholarships, icon: "school-outline", onPress: () => openFromTile("scholarships") },
@@ -733,6 +766,7 @@ export default function AdminDashboard() {
               {pendingRatings.length ? <Row style={{ justifyContent: "space-between" }}><Text style={{ color: colors.ink, flex: 1 }}>{pendingRatings.length} {pendingRatings.length === 1 ? "rating" : "ratings"} awaiting moderation</Text><Button size="sm" title="Review" variant="secondary" onPress={() => switchSection("counselling")} /></Row> : null}
               {unassignedDiscussions.length ? <Row style={{ justifyContent: "space-between" }}><Text style={{ color: colors.ink, flex: 1 }}>{unassignedDiscussions.length} {unassignedDiscussions.length === 1 ? "discussion" : "discussions"} awaiting a mentor</Text><Button size="sm" title="Assign" variant="secondary" onPress={() => switchSection("counselling")} /></Row> : null}
               {counsellorRequests.length ? <Row style={{ justifyContent: "space-between" }}><Text style={{ color: colors.ink, flex: 1 }}>{counsellorRequests.length} mentor {counsellorRequests.length === 1 ? "request" : "requests"} to approve</Text><Button size="sm" title="Review" variant="secondary" onPress={() => switchSection("counselling")} /></Row> : null}
+              {overdueReplies ? <Row style={{ justifyContent: "space-between" }}><Text style={{ color: colors.ink, flex: 1 }}>{overdueReplies} {overdueReplies === 1 ? "member has" : "members have"} waited over {activity?.thresholds.replyOverdueHours ?? 24} hours for their mentor</Text><Button size="sm" title="View" variant="secondary" onPress={() => openFromTile("counselling", { anchor: followUpAnchor })} /></Row> : null}
             </Card>
           ) : null}
           <Row style={{ flexWrap: "wrap", gap: 8 }}>
@@ -851,7 +885,7 @@ export default function AdminDashboard() {
                   </Row>
                   <Text style={{ color: colors.ink, fontWeight: "700" }}>Manage assigned topics</Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                    {topics.filter((topic) => topic.isActive || user.counsellorProfile?.topics.some((item) => item.topic.id === topic.id)).map((topic) => {
+                    {usableTopics.filter((topic) => topic.isActive || user.counsellorProfile?.topics.some((item) => item.topic.id === topic.id)).map((topic) => {
                       const assigned = user.counsellorProfile?.topics.some((item) => item.topic.id === topic.id) ?? false;
                       return (
                         <Pressable key={topic.id} accessibilityRole="checkbox" accessibilityState={{ checked: assigned, disabled: anyBusy }} disabled={anyBusy} onPress={() => void toggleCounsellorTopic(user, topic.id)} style={{ opacity: anyBusy && !isBusy(`topic-${user.id}-${topic.id}`) ? 0.55 : 1 }}>
@@ -875,6 +909,10 @@ export default function AdminDashboard() {
         </> : null}
 
         {section === "counselling" ? <>
+        {/* ------------------------------------------------ mentor follow-up (accountability) */}
+        <View ref={followUpAnchor} collapsable={false}>{h("Mentor follow-up", "Whether mentors are replying to the members they were given, and what they did with appointments.")}</View>
+        <MentorFollowUpPanel activity={activity} loading={loading} error={activityError} onRetry={() => void refresh()} areaText={adminArea ? lgaLabel(adminArea) : null} />
+
         {/* ------------------------------------------------ counsellor requests (legacy) */}
         {/* Only shown while requests remain from before invitations became admin-only (counsellors used to be able
             to share invitations, which then needed approval). New invitations never create requests. */}
@@ -907,6 +945,12 @@ export default function AdminDashboard() {
             </Row>
             <Text style={{ color: colors.muted, fontSize: 12 }}>{item.topic?.name || "Mentoring"} · {item.counsellor.user.displayName || item.counsellor.user.email}</Text>
             <Text style={{ color: colors.muted }}>{new Date(item.startsAt).toLocaleString()}</Text>
+            {(() => {
+              // Who confirmed, cancelled or marked it, and anything still waiting on the mentor (Mentor follow-up).
+              const followed = activity?.appointments.find((row) => row.id === item.id);
+              const detail = followed ? appointmentLine(followed).detail : "";
+              return detail ? <Text style={{ color: colors.ink, fontSize: 12, lineHeight: 16 }}>{detail}</Text> : null;
+            })()}
           </Card>
         ))}
         {renderSectionToggle("appointments", appointments.length)}
@@ -941,27 +985,45 @@ export default function AdminDashboard() {
         {!pendingRatings.length && !loading ? emptyCard("No ratings are waiting for moderation.") : null}
 
         {/* ------------------------------------------------ topics */}
-        <View ref={topicsAnchor} collapsable={false}>{h("Mentoring topic management", isSuperAdmin ? `Create topics and control whether members can select them. Topics are shared by every LGA · ${topics.length} topics.` : `Topics are shared by every LGA, so only the Super Admin adds or switches them off. Assign them to your mentors under Mentors · ${topics.length} topics.`)}</View>
+        <View ref={topicsAnchor} collapsable={false}>{h("Mentoring topic management", isSuperAdmin ? `Create topics, control whether members can select them, or delete them. Topics are shared by every LGA · ${pluralize(usableTopics.length, "topic")}.` : `Topics are shared by every LGA, so only the Super Admin adds or switches them off. Deleting one here removes it for ${adminArea ? lgaLabel(adminArea) : "your LGA"} only. Assign topics to your mentors under Mentors · ${pluralize(usableTopics.length, "topic")}.`)}</View>
         {isSuperAdmin ? <Card style={adminCardStyle}>
           {title("Create a mentoring topic", "Topics help members find the right mentoring support.")}
           <Field label="Topic name" value={newTopic} onChangeText={(v) => { setNewTopic(v); if (topicErrors.name) setTopicErrors((e) => ({ ...e, name: null })); }} placeholder="e.g. Career development" required maxLength={120} error={topicErrors.name} editable={!anyBusy} />
           <Field label="Description" value={description} onChangeText={setDescription} placeholder="What this topic covers" multiline optional maxLength={500} error={topicErrors.description} editable={!anyBusy} />
           <Button title={isBusy("topic-create") ? "Saving…" : "Add topic"} loading={isBusy("topic-create")} disabled={anyBusy} onPress={() => void addTopic()} />
         </Card> : null}
-        {visibleItems("topics", topics).map((topic) => (
+        {visibleItems("topics", usableTopics).map((topic) => (
           <Card key={topic.id} style={adminCardStyle}>
-            <Row style={{ justifyContent: "space-between" }}>
+            <Row style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: colors.ink, fontWeight: "800" }}>{topic.name}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>{topic.description || "No description"} · {topic._count.counsellors} mentors · {topic._count.discussions} discussions</Text>
+                <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{topic.description || "No description"} · {pluralize(topic._count.counsellors, "mentor")} · {pluralize(topic._count.discussions, "discussion")}</Text>
+                {topic.removedIn?.length ? <Text style={{ color: colors.warning, fontSize: 12, lineHeight: 16 }}>Deleted by the admin of {topic.removedIn.map((area) => `${area.lga} LGA`).join(", ")}</Text> : null}
               </View>
               <Pill label={topic.isActive ? "Active" : "Inactive"} tone={topic.isActive ? "green" : "red"} />
             </Row>
-            {isSuperAdmin ? <Button size="sm" title={topic.isActive ? "Deactivate topic" : "Reactivate topic"} variant="secondary" loading={isBusy(`topic-${topic.id}`)} disabled={anyBusy} onPress={() => void toggleTopic(topic)} /> : null}
+            <Row style={{ gap: 8 }}>
+              {isSuperAdmin ? <Button size="sm" grow title={topic.isActive ? "Deactivate topic" : "Reactivate topic"} variant="secondary" loading={isBusy(`topic-${topic.id}`)} disabled={anyBusy} onPress={() => void toggleTopic(topic)} /> : null}
+              <Button size="sm" grow={!isSuperAdmin} title="Delete" icon="trash-outline" variant="dangerSoft" loading={isBusy(`topic-del-${topic.id}`)} disabled={anyBusy} onPress={() => void deleteTopic(topic)} />
+            </Row>
           </Card>
         ))}
-        {renderSectionToggle("topics", topics.length)}
-        {!topics.length && !loading ? emptyCard("No mentoring topics yet. Create the first one above.") : null}
+        {renderSectionToggle("topics", usableTopics.length)}
+        {!usableTopics.length && !loading ? emptyCard(isSuperAdmin ? "No mentoring topics yet. Create the first one above." : "No mentoring topics for your LGA yet.") : null}
+        {removedTopics.length ? <>
+          {title(`Deleted for ${adminArea ? lgaLabel(adminArea) : "your LGA"}`, "Other LGAs still have these topics. Restore one to offer it to your members again.")}
+          {removedTopics.map((topic) => (
+            <Card key={topic.id} style={adminCardStyle}>
+              <Row style={{ justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: colors.ink, fontWeight: "800" }}>{topic.name}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Deleted for your LGA</Text>
+                </View>
+                <Button size="sm" title="Restore" icon="arrow-undo-outline" variant="secondary" loading={isBusy(`topic-restore-${topic.id}`)} disabled={anyBusy} onPress={() => void restoreTopic(topic)} />
+              </Row>
+            </Card>
+          ))}
+        </> : null}
 
         </> : null}
 

@@ -14,6 +14,9 @@ const TONES: Record<AlertTone, { icon: React.ComponentProps<typeof Ionicons>["na
   danger: { icon: "warning", fg: colors.error, bg: colors.errorBg },
 }));
 
+/** Longest label that still fits on one line when two buttons share the row. */
+const SIDE_BY_SIDE_MAX_CHARS = 10;
+
 /**
  * Renders Mentorship+ dialogs (see src/lib/alert.ts) above every screen. It is a plain overlay rather than a
  * system Modal, so it never clashes with screen transitions and looks identical on Android and iOS.
@@ -51,7 +54,9 @@ export function AlertHost() {
   const tone = TONES[alert.tone];
   // Cancel always sits apart from the action: on the left when side by side, last when stacked.
   const ordered = [...alert.buttons.filter((button) => button.style !== "cancel"), ...alert.buttons.filter((button) => button.style === "cancel")];
-  const sideBySide = ordered.length === 2 && ordered.every((button) => (button.text ?? "OK").length <= 16);
+  // Two short labels sit side by side; anything longer is stacked full width, so a label never wraps onto two
+  // lines (half the dialog on a 360-point-wide phone fits about ten characters).
+  const sideBySide = ordered.length === 2 && ordered.every((button) => (button.text ?? "OK").length <= SIDE_BY_SIDE_MAX_CHARS);
   const rowOrder = sideBySide ? [...ordered].reverse() : ordered;
 
   const renderButton = (button: AppAlertButton, index: number) => {
@@ -74,7 +79,14 @@ export function AlertHost() {
           pressed && { opacity: 0.85 },
         ]}
       >
-        <Text style={[styles.buttonText, { color: primary ? colors.white : cancel ? colors.muted : destructive ? colors.error : colors.primaryDark }]}>{label}</Text>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.buttonText, { color: primary ? colors.white : cancel ? colors.muted : destructive ? colors.error : colors.primaryDark }]}
+        >
+          {label}
+        </Text>
       </Pressable>
     );
   };
@@ -130,6 +142,6 @@ const styles = themed(() => StyleSheet.create({
   title: { color: colors.ink, fontSize: 20, lineHeight: 28, fontWeight: "800", letterSpacing: -0.3, textAlign: "center" },
   message: { color: colors.muted, fontSize: 16, lineHeight: 24, textAlign: "center" },
   buttons: { alignSelf: "stretch", gap: 12, marginTop: 12 },
-  button: { minHeight: 50, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
-  buttonText: { fontSize: 16, fontWeight: "800" },
+  button: { minHeight: 50, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  buttonText: { fontSize: 16, fontWeight: "800", textAlign: "center" },
 }));

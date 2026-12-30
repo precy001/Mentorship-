@@ -543,7 +543,13 @@ export type AdminUser = {
   counsellorProfile?: { availability: string; averageRating: number | null; ratingCount: number; state?: string | null; lga?: string | null; topics: { topic: { id: string; name: string } }[] } | null;
   profile?: { avatarUrl?: string | null; category: { name: string } | null; subcategory: { name: string } | null } | null;
 };
-export type AdminTopic = { id: string; name: string; description: string | null; isActive: boolean; _count: { counsellors: number; discussions: number } };
+export type AdminTopic = {
+  id: string; name: string; description: string | null; isActive: boolean; _count: { counsellors: number; discussions: number };
+  /** LGA admin: their LGA deleted this shared topic (it can be restored). Missing from older API versions. */
+  removedInArea?: boolean;
+  /** Super Admin: the LGAs whose admin deleted it for their LGA. */
+  removedIn?: LgaRef[];
+};
 export type DiscussionTopic = { id: string; name: string; description: string | null };
 /** The other person in a discussion or appointment, with their profile picture (missing from older API versions). */
 export type PersonRef = { id: string; displayName: string | null; email?: string; profile?: { avatarUrl: string | null } | null };
@@ -574,6 +580,10 @@ export const apiAdminSetRole = (userId: string, role: AdminUser["role"], area?: 
 export const apiAdminTopics = () => apiRequest<AdminTopic[]>("/admin/topics", {}, true);
 export const apiAdminCreateTopic = (name: string, description?: string) => apiRequest<Omit<AdminTopic, "_count">>("/admin/topics", { method: "POST", body: JSON.stringify({ name, description }) }, true);
 export const apiAdminSetTopicActive = (id: string, isActive: boolean) => apiRequest<Omit<AdminTopic, "_count">>(`/admin/topics/${encodeURIComponent(id)}/active`, { method: "PATCH", body: JSON.stringify({ isActive }) }, true);
+/** Trash icon: the Super Admin deletes the topic for every LGA, an LGA admin for their own LGA only. */
+export const apiAdminDeleteTopic = (id: string) => apiRequest<{ id: string; name: string; scope: "ALL" | "LGA"; mentorsUnassigned: number; waitingDiscussionsClosed: number }>(`/admin/topics/${encodeURIComponent(id)}`, { method: "DELETE" }, true);
+/** LGA admin: brings back a topic they deleted for their LGA. */
+export const apiAdminRestoreTopic = (id: string) => apiRequest<{ id: string; name: string }>(`/admin/topics/${encodeURIComponent(id)}/restore`, { method: "POST" }, true);
 export const apiAdminAssignTopics = (userId: string, topicIds: string[]) => apiRequest(`/admin/counsellors/${encodeURIComponent(userId)}/topics`, { method: "PATCH", body: JSON.stringify({ topicIds }) }, true);
 export const apiAdminSetCounsellorAvailability = (userId: string, availability: "AVAILABLE" | "OFFLINE" | "ON_LEAVE") => apiRequest(`/admin/counsellors/${encodeURIComponent(userId)}/availability`, { method: "PATCH", body: JSON.stringify({ availability }) }, true);
 export const apiDiscussionTopics = () => apiRequest<DiscussionTopic[]>("/discussions/topics", {}, true);
@@ -702,6 +712,43 @@ export type AdminAppointment = AppointmentRecord & { member: { id: string; displ
 export type AuditLogRecord = { id: string; action: string; entityType: string; entityId: string | null; metadata: Record<string, unknown>; createdAt: string; actor: { id: string; displayName: string | null; email: string; role: string } | null };
 export const apiAdminAppointments = () => apiRequest<AdminAppointment[]>("/admin/appointments", {}, true);
 export const apiAdminAuditLogs = () => apiRequest<AuditLogRecord[]>("/admin/audit-logs", {}, true);
+
+/* Mentor follow-up (Admin > Mentoring): whether mentors answer their members, and what happened to appointments.
+   Built from message times and the audit trail; no message text. */
+export type FollowUpSide = "MEMBER" | "MENTOR" | "ADMIN" | "SYSTEM";
+export type FollowUpPerson = { id: string; displayName: string | null; avatarUrl: string | null };
+export type FollowUpDiscussion = {
+  id: string; title: string; status: string; topic: { id: string; name: string }; createdAt: string;
+  member: FollowUpPerson | null; mentor: FollowUpPerson | null; assignedAt: string | null;
+  replyState: "NO_REPLY_YET" | "MEMBER_WAITING" | "MENTOR_REPLIED" | "CLOSED";
+  waitingSince: string | null; waitingHours: number | null; overdue: boolean;
+  /** Whether the mentor has opened the member's latest unanswered message. */
+  seenByMentor: boolean | null;
+  memberMessages: number; mentorMessages: number; memberLastAt: string | null; mentorLastAt: string | null;
+  firstReplyHours: number | null;
+  closedBy: FollowUpSide | null; closedAt: string | null;
+};
+export type FollowUpAppointment = {
+  id: string; status: string; topic: { id: string; name: string } | null; startsAt: string; endsAt: string; createdAt: string;
+  member: FollowUpPerson | null; mentor: FollowUpPerson | null;
+  flag: "AWAITING_MENTOR" | "AWAITING_MEMBER" | "LAPSED" | null;
+  waitingHours: number | null; overdue: boolean;
+  changedBy: FollowUpSide | null; changedAt: string | null;
+  rescheduledByMentor: number;
+  history: { action: string; by: FollowUpSide; at: string }[];
+};
+export type FollowUpMentor = {
+  id: string; displayName: string | null; avatarUrl: string | null; availability: string; area: LgaRef | null;
+  activeDiscussions: number; awaitingReply: number; overdueReplies: number; longestWaitHours: number | null; averageFirstReplyHours: number | null;
+  closedByMentor: number; appointmentsAwaitingConfirmation: number; lapsedAppointments: number; rescheduledByMentor: number; noShowsMarked: number;
+};
+export type MentorActivity = {
+  generatedAt: string;
+  thresholds: { replyOverdueHours: number; confirmOverdueHours: number; lookbackDays: number };
+  summary: { awaitingReply: number; overdueReplies: number; unseenByMentor: number; appointmentsAwaitingMentor: number; lapsedAppointments: number; changedByMentors: number };
+  mentors: FollowUpMentor[]; discussions: FollowUpDiscussion[]; appointments: FollowUpAppointment[];
+};
+export const apiAdminMentorActivity = () => apiRequest<MentorActivity>("/admin/mentor-activity", {}, true);
 export type MyRating = { id: string; discussionId: string | null; appointmentId: string | null; score: number; moderationStatus: string; createdAt: string };
 export const apiMyRatings = () => apiRequest<MyRating[]>("/ratings/mine", {}, true);
 

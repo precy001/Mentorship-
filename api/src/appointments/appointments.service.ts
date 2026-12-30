@@ -8,6 +8,7 @@ import { adminScope, memberArea, scopedMemberWhere } from '../common/admin-scope
 import { PERSON } from '../common/person';
 import { adminCanSeeMember } from '../common/viewer-area';
 import { mentorsForMember } from '../discussions/assignment.util';
+import { selectableTopicWhere } from '../common/topics';
 
 const MIN_MINUTES = 15;
 const MAX_MINUTES = 120;
@@ -70,10 +71,10 @@ export class AppointmentsService {
     if (user.role !== UserRole.MEMBER) throw new ForbiddenException('Only member accounts can request appointments.');
     const { startsAt, endsAt } = parseAppointmentWindow(input.startsAt, input.endsAt);
 
-    const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, isActive: true }, select: { id: true, name: true } });
-    if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
     // Members are matched with mentors from their own LGA.
     const area = await memberArea(this.prisma, user.id);
+    const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, ...selectableTopicWhere(area) }, select: { id: true, name: true } });
+    if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
 
     return this.prisma.$transaction(
       async (tx) => {

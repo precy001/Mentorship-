@@ -55,7 +55,9 @@ function RootNavigator() {
         <Stack.Screen name="register-lga" options={{ presentation: "card" }} />
         <Stack.Screen name="register-biodata" options={{ presentation: "card" }} />
         <Stack.Screen name="forgot-password" options={{ presentation: "card" }} />
-        <Stack.Screen name="check-email" options={{ presentation: "card" }} />
+        {/* Replaces the sign-up form once the account is created. No transition: the form's keyboard is closing at
+            that moment, and on Android a fade running alongside it could stop part-way and leave a blank screen. */}
+        <Stack.Screen name="check-email" options={{ presentation: "card", animation: "none" }} />
       </Stack.Protected>
 
       {/* Signed in: each role only has its own home */}

@@ -81,6 +81,9 @@ async function main(): Promise<void> {
     }
   }
   for (const [slug, name] of topics) {
+    // A starter topic the Super Admin deleted stays deleted.
+    const existing = await prisma.counsellingTopic.findUnique({ where: { slug }, select: { deletedAt: true } });
+    if (existing?.deletedAt) continue;
     await prisma.counsellingTopic.upsert({
       where: { slug }, update: { name, isActive: true }, create: { slug, name },
     });

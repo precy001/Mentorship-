@@ -164,13 +164,32 @@ model CounsellingTopic {
   name        String   @db.VarChar(120)
   description String?  @db.VarChar(500)
   isActive    Boolean  @default(true)
+  /// Set when the Super Admin deletes the topic. It then disappears from the app everywhere; past discussions and
+  /// appointments keep it, so they still show its name. Its name can be used again for a new topic.
+  deletedAt   DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   counsellors CounsellorTopicAssignment[]
   discussions Discussion[]
   appointments Appointment[]
+  areaRemovals TopicAreaRemoval[]
 
   @@index([isActive, name])
+}
+
+/// An LGA admin deleted a shared topic for their own LGA: members and mentors there no longer see it. Other LGAs
+/// keep it. Removing the row (Restore) brings it back for that LGA.
+model TopicAreaRemoval {
+  id          String   @id @default(cuid())
+  topicId     String
+  state       String   @db.VarChar(100)
+  lga         String   @db.VarChar(120)
+  removedById String?
+  createdAt   DateTime @default(now())
+  topic       CounsellingTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, state, lga])
+  @@index([state, lga])
 }
 
 model CounsellorProfile {

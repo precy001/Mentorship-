@@ -3,7 +3,7 @@ import { Image, Pressable, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { Screen, Button, Card, Field, BackLink, StepProgress, OptionCard, Heading, ErrorState, LoadingBlock } from "@/src/components/UI";
+import { Screen, Button, Card, Field, BackLink, StepProgress, OptionCard, Heading, ErrorState, LoadingBlock, closeKeyboard } from "@/src/components/UI";
 import { DatePickerField } from "@/src/components/Forms";
 import { colors } from "@/src/lib/theme";
 import { parseDateString, toDateString } from "@/src/lib/validation";
@@ -87,6 +87,10 @@ export default function RegisterBiodata() {
     if (alertTitle) return AppAlert.alert(alertTitle, alertBody);
 
     setBusy(true);
+    // Close the keyboard first (the last fields and the tick boxes are usually tapped with it open), so it has
+    // gone before the next screen appears. A transition started while it was still closing could stop part-way
+    // on Android and leave a blank screen.
+    await closeKeyboard();
     try {
       await apiRegister({ email: email.trim(), password, displayName: name.trim(), phoneNumber: whatsapp.trim(), dateOfBirth: dob, stateOfResidence: String(p.state || ""), lga: String(p.lga || ""), lcda: String(p.lcda || ""), school: school.trim() || undefined, nin: nin || undefined, categoryId, subcategoryId, acceptedPolicyVersion: POLICY_VERSION, ...(referral ? { referralCode: referral } : {}) });
       // Straight to the "Check your inbox (or Spam)" step, so the verification email isn't missed.

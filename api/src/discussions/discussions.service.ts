@@ -4,7 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { assignWaitingDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember, syncCounsellorWorkload } from './assignment.util';
 import { adminScope, memberArea, scopedMemberWhere } from '../common/admin-scope';
-import { adminCanSeeMember } from '../common/viewer-area';
+import { adminCanSeeMember, viewerArea } from '../common/viewer-area';
+import { selectableTopicWhere } from '../common/topics';
 import { fromOtherSide, isFromOtherSide, viewerSide } from './receipts';
 import { PERSON } from '../common/person';
 
@@ -49,16 +50,18 @@ export class DiscussionsService {
     }, { isolationLevel: 'Serializable' });
   }
 
-  async listTopics() {
-    return this.prisma.counsellingTopic.findMany({ where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, description: true } });
+  /** The topics this person can see: switched on, not deleted, and not deleted by their LGA's admin. */
+  async listTopics(user?: AuthenticatedUser) {
+    const area = await viewerArea(this.prisma, user);
+    return this.prisma.counsellingTopic.findMany({ where: selectableTopicWhere(area), orderBy: { name: 'asc' }, select: { id: true, name: true, description: true } });
   }
 
   async create(user: AuthenticatedUser, input: { topicId: string; title: string; message: string }) {
     if (user.role !== UserRole.MEMBER) throw new ForbiddenException('Only member accounts can start a mentoring discussion.');
-    const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, isActive: true } });
-    if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
     // Members are matched with mentors from their own LGA.
     const area = await memberArea(this.prisma, user.id);
+    const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: input.topicId, ...selectableTopicWhere(area) } });
+    if (!topic) throw new BadRequestException('The selected mentoring topic is unavailable.');
     return this.prisma.$transaction(async tx => {
       const discussion = await tx.discussion.create({ data: { creatorId: user.id, topicId: topic.id, title: input.title.trim(), status: DiscussionStatus.OPEN } });
       await tx.discussionMessage.create({ data: { discussionId: discussion.id, authorId: user.id, body: input.message.trim() } });

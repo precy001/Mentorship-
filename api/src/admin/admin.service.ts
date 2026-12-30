@@ -13,7 +13,9 @@ import { createNotification } from '../notifications/notifications.service';
 import { assignWaitingDiscussions, countActiveDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember, syncCounsellorWorkload } from '../discussions/assignment.util';
 import * as bcrypt from 'bcryptjs';
 import { publicPage } from '../common/public-url';
-import { adminScope, areaLabel, memberArea, sameArea, scopedAreaWhere, scopedMemberWhere, type Area } from '../common/admin-scope';
+import { adminScope, areaLabel, memberArea, memberInArea, sameArea, scopedAreaWhere, scopedMemberWhere, type Area } from '../common/admin-scope';
+import { selectableTopicWhere } from '../common/topics';
+import { loadMentorActivity } from './mentor-activity';
 
 type AudienceInput = { audienceCategories?: string[]; audienceSubcategories?: string[] };
 /** Which LGA content is for (Super Admin only; an LGA admin's content is always for their own LGA). null lga = every LGA. */
@@ -335,7 +337,7 @@ export class AdminService {
       this.prisma.user.count({ where: { role: UserRole.MEMBER, status: UserStatus.ACTIVE, ...inArea } }),
       this.prisma.user.count({ where: { role: UserRole.COUNSELLOR, status: UserStatus.ACTIVE, ...(scope.all ? {} : { counsellorProfile: { is: contentArea } }) } }),
       this.prisma.user.count({ where: { ...adminWhere, status: UserStatus.ACTIVE } }),
-      this.prisma.counsellingTopic.count({ where: { isActive: true } }),
+      this.prisma.counsellingTopic.count({ where: selectableTopicWhere(scope.all ? 'all' : scope.area) }),
       this.prisma.discussion.count({ where: { status: { in: ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_FOR_MEMBER'] }, creator: inArea } }),
       this.prisma.appointment.count({ where: { status: { in: ['REQUESTED', 'CONFIRMED', 'RESCHEDULED'] }, member: inArea } }),
       this.prisma.counsellorRating.count({ where: { moderationStatus: 'PENDING', author: inArea } }),
@@ -574,7 +576,7 @@ export class AdminService {
     const user = await this.prisma.user.findUnique({ where: { email }, select: { id: true, role: true } });
     if (user && user.role !== UserRole.MEMBER && user.role !== UserRole.COUNSELLOR) throw new ConflictException('This email belongs to an administrator account.');
     const uniqueTopicIds = [...new Set(topicIds)];
-    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: uniqueTopicIds }, isActive: true }, select: { id: true } });
+    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: uniqueTopicIds }, ...selectableTopicWhere(area) }, select: { id: true } });
     if (!uniqueTopicIds.length || topics.length !== uniqueTopicIds.length) throw new BadRequestException('Select at least one valid active mentoring topic.');
     const rawToken = randomBytes(32).toString('base64url');
     const tokenHash = createHash('sha256').update(rawToken).digest('hex');
@@ -615,7 +617,7 @@ export class AdminService {
     const phoneNumber = toWhatsAppNumber(input.phoneNumber);
     if (!phoneNumber) throw new BadRequestException('Enter a valid WhatsApp number, for example 0803 123 4567 or +234 803 123 4567.');
     const requested = [...new Set(input.topicIds ?? [])];
-    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: requested }, isActive: true }, select: { id: true } });
+    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: requested }, ...selectableTopicWhere(area) }, select: { id: true } });
     if (!requested.length || topics.length !== requested.length) throw new BadRequestException('Select at least one valid active mentoring topic.');
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const recent = await this.prisma.counsellorInvitation.count({ where: { invitedById: actor.id, channel: 'WHATSAPP', createdAt: { gte: since } } });
@@ -665,7 +667,8 @@ export class AdminService {
     if (invitation.invitedById === user.id) throw new ForbiddenException('You cannot accept an invitation you sent yourself.');
     if (invitation.requiresApproval && user.role === UserRole.COUNSELLOR) throw new BadRequestException('Your account is already a mentor account.');
     const topicIds = this.invitationTopicIds(invitation);
-    const validTopics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: topicIds }, isActive: true }, select: { id: true } });
+    const invitedArea = invitation.state && invitation.lga ? { state: invitation.state, lga: invitation.lga } : null;
+    const validTopics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: topicIds }, ...selectableTopicWhere(invitedArea) }, select: { id: true } });
 
     if (invitation.requiresApproval) {
       return this.prisma.$transaction(async tx => {
@@ -726,7 +729,7 @@ export class AdminService {
     const applicant = await this.prisma.user.findUnique({ where: { id: request.acceptedById }, select: { id: true, email: true, role: true, status: true } });
     if (!applicant || applicant.status !== UserStatus.ACTIVE) throw new BadRequestException('This account is not active, so it cannot become a mentor.');
     if (applicant.role !== UserRole.MEMBER) throw new BadRequestException('Only member accounts can be approved as mentors.');
-    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: this.invitationTopicIds(request) }, isActive: true }, select: { id: true } });
+    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: this.invitationTopicIds(request) }, ...selectableTopicWhere(mentorArea) }, select: { id: true } });
     const topicIds = topics.map((topic) => topic.id);
     return this.prisma.$transaction(async tx => {
       const decided = await tx.counsellorInvitation.updateMany({ where: { id, approvedAt: null, declinedAt: null }, data: { approvedAt: new Date(), approvedById: actor.id } });
@@ -760,6 +763,14 @@ export class AdminService {
       topic: { select: { id: true, name: true } },
     } });
   }
+  /**
+   * Mentor follow-up: whether mentors answer their members and what they do with appointments, for the
+   * administrator's LGA (every LGA for the Super Admin). Message text is never included.
+   */
+  async mentorActivity(actor: AuthenticatedUser) {
+    return loadMentorActivity(this.prisma, adminScope(actor));
+  }
+
   /** The Super Admin sees every action; an LGA admin sees the actions of their own LGA's admins. */
   async listAuditLogs(actor: AuthenticatedUser) {
     const scope = adminScope(actor);
@@ -805,13 +816,83 @@ export class AdminService {
     }, { isolationLevel: 'Serializable' });
   }
 
-  async listTopics() {
-    return this.prisma.counsellingTopic.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { counsellors: true, discussions: true } } } });
+  /**
+   * Topics that have not been deleted for everyone. An LGA admin's counts cover their own LGA only, and each topic
+   * says whether their LGA deleted it (so it can be restored). The Super Admin sees which LGAs deleted each topic.
+   */
+  async listTopics(actor: AuthenticatedUser) {
+    const scope = adminScope(actor);
+    const counts = scope.all
+      ? { counsellors: true, discussions: true } as const
+      : { counsellors: { where: { counsellor: { state: scope.area.state, lga: scope.area.lga } } }, discussions: { where: { creator: memberInArea(scope.area) } } };
+    const topics = await this.prisma.counsellingTopic.findMany({
+      where: { deletedAt: null },
+      orderBy: { name: 'asc' },
+      include: { _count: { select: counts }, areaRemovals: { select: { state: true, lga: true }, orderBy: { lga: 'asc' } } },
+    });
+    return topics.map(({ areaRemovals, ...topic }) => ({
+      ...topic,
+      removedInArea: scope.all ? false : areaRemovals.some((removal) => sameArea(removal, scope.area)),
+      removedIn: scope.all ? areaRemovals : [],
+    }));
+  }
+
+  /**
+   * Trash icon on a topic. The Super Admin deletes it for every LGA; an LGA admin deletes it for their own LGA
+   * only (topics are shared). Either way members can no longer choose it and the mentors concerned lose it.
+   * Conversations and sessions already under way carry on. Discussions still waiting for a mentor on that topic
+   * can never be matched any more, so they are closed and their members told to start a new one.
+   */
+  async deleteTopic(actor: AuthenticatedUser, topicId: string) {
+    const scope = adminScope(actor);
+    const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: topicId, deletedAt: null }, select: { id: true, name: true } });
+    if (!topic) throw new NotFoundException('Topic not found.');
+    if (!scope.all) {
+      const already = await this.prisma.topicAreaRemoval.findUnique({ where: { topicId_state_lga: { topicId, state: scope.area.state, lga: scope.area.lga } } });
+      if (already) throw new BadRequestException(`“${topic.name}” is already deleted for ${areaLabel(scope.area)}.`);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const mentorsWhere: Prisma.CounsellorTopicAssignmentWhereInput = scope.all ? { topicId } : { topicId, counsellor: { state: scope.area.state, lga: scope.area.lga } };
+      if (scope.all) await tx.counsellingTopic.update({ where: { id: topicId }, data: { deletedAt: new Date(), isActive: false } });
+      else await tx.topicAreaRemoval.create({ data: { topicId, state: scope.area.state, lga: scope.area.lga, removedById: actor.id } });
+      const mentorsUnassigned = (await tx.counsellorTopicAssignment.deleteMany({ where: mentorsWhere })).count;
+      const waiting = await tx.discussion.findMany({
+        where: { topicId, status: { in: [DiscussionStatus.OPEN, DiscussionStatus.REASSIGNMENT_REQUIRED] }, assignments: { none: { releasedAt: null } }, ...(scope.all ? {} : { creator: memberInArea(scope.area) }) },
+        select: { id: true, title: true, creatorId: true },
+      });
+      for (const discussion of waiting) {
+        await tx.discussion.update({ where: { id: discussion.id }, data: { status: DiscussionStatus.CANCELLED } });
+        await createNotification(tx, discussion.creatorId, 'Discussion closed', `“${topic.name}” is no longer offered, so your discussion “${discussion.title}” was closed before a mentor was assigned. Start a new discussion and choose another topic.`, 'DISCUSSION');
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: scope.all ? 'TOPIC_DELETED' : 'TOPIC_REMOVED_FROM_LGA',
+          entityType: 'CounsellingTopic',
+          entityId: topicId,
+          metadata: { name: topic.name, mentorsUnassigned, waitingDiscussionsClosed: waiting.length, ...(scope.all ? {} : { state: scope.area.state, lga: scope.area.lga }) },
+        },
+      });
+      return { id: topicId, name: topic.name, scope: scope.all ? 'ALL' : 'LGA', mentorsUnassigned, waitingDiscussionsClosed: waiting.length };
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  /** An LGA admin brings back a topic they deleted for their LGA. Mentors' topics are not re-added automatically. */
+  async restoreTopic(actor: AuthenticatedUser, topicId: string) {
+    const scope = adminScope(actor);
+    if (scope.all) throw new BadRequestException('A topic deleted for every LGA cannot be restored. Add it again as a new topic.');
+    const topic = await this.prisma.counsellingTopic.findFirst({ where: { id: topicId, deletedAt: null }, select: { id: true, name: true } });
+    if (!topic) throw new NotFoundException('Topic not found.');
+    const removed = await this.prisma.topicAreaRemoval.deleteMany({ where: { topicId, state: scope.area.state, lga: scope.area.lga } });
+    if (!removed.count) throw new BadRequestException(`“${topic.name}” is not deleted for ${areaLabel(scope.area)}.`);
+    await this.audit(actor.id, 'TOPIC_RESTORED_TO_LGA', 'CounsellingTopic', topicId, { name: topic.name, state: scope.area.state, lga: scope.area.lga });
+    return { id: topicId, name: topic.name };
   }
 
   async createTopic(actor: AuthenticatedUser, name: string, description?: string) {
     const clean = name.trim();
-    const duplicate = await this.prisma.counsellingTopic.findFirst({ where: { name: { equals: clean, mode: 'insensitive' } }, select: { id: true } });
+    // A deleted topic's name can be used again.
+    const duplicate = await this.prisma.counsellingTopic.findFirst({ where: { name: { equals: clean, mode: 'insensitive' }, deletedAt: null }, select: { id: true } });
     if (duplicate) throw new ConflictException('A topic with this name already exists.');
     if (clean.length < 2) throw new BadRequestException('Topic name must contain at least two characters.');
     const slug = clean.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 73);
@@ -827,6 +908,8 @@ export class AdminService {
   }
 
   async setTopicActive(actor: AuthenticatedUser, topicId: string, isActive: boolean) {
+    const live = await this.prisma.counsellingTopic.findFirst({ where: { id: topicId, deletedAt: null }, select: { id: true } });
+    if (!live) throw new NotFoundException('Topic not found.');
     const topic = await this.prisma.counsellingTopic.update({ where: { id: topicId }, data: { isActive } }).catch(() => null);
     if (!topic) throw new NotFoundException('Topic not found.');
     await this.audit(actor.id, isActive ? 'TOPIC_ACTIVATED' : 'TOPIC_DEACTIVATED', 'CounsellingTopic', topicId);
@@ -839,7 +922,8 @@ export class AdminService {
     const counsellor = await this.prisma.counsellorProfile.findUnique({ where: { userId } });
     if (!counsellor) throw new NotFoundException('Mentor profile not found. Promote this account to Mentor first.');
     this.assertInScope(actor, counsellor, 'Mentor profile not found.');
-    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: [...new Set(topicIds)] }, isActive: true }, select: { id: true } });
+    const mentorArea = counsellor.state && counsellor.lga ? { state: counsellor.state, lga: counsellor.lga } : null;
+    const topics = await this.prisma.counsellingTopic.findMany({ where: { id: { in: [...new Set(topicIds)] }, ...selectableTopicWhere(mentorArea) }, select: { id: true } });
     if (topics.length !== new Set(topicIds).size) throw new BadRequestException('One or more selected topics are invalid or inactive.');
     await this.prisma.$transaction(async tx => {
       await tx.counsellorTopicAssignment.deleteMany({ where: { counsellorId: counsellor.id } });

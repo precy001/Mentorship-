@@ -135,6 +135,29 @@ export function Screen({
   return framed;
 }
 
+/**
+ * Closes the on-screen keyboard and resolves once it has gone (or after a short safety wait). Call it before
+ * moving to another screen from a form: on Android a screen transition that starts while the keyboard is still
+ * closing can stop part-way, which leaves the next screen blank.
+ */
+export function closeKeyboard(maxWaitMs = 400): Promise<void> {
+  // (Keyboard.isVisible is missing on the web build.)
+  if (typeof Keyboard.isVisible !== "function" || !Keyboard.isVisible()) return Promise.resolve();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      sub.remove();
+      clearTimeout(timer);
+      resolve();
+    };
+    const sub = Keyboard.addListener("keyboardDidHide", finish);
+    const timer = setTimeout(finish, maxWaitMs);
+    Keyboard.dismiss();
+  });
+}
+
 /** Whether the on-screen keyboard is open (for bars that sit on top of it, like the message box). */
 export function useKeyboardVisible(): boolean {
   const [visible, setVisible] = useState(false);
