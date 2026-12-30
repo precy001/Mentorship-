@@ -1,9 +1,11 @@
 import React, { useCallback, useRef, useState } from "react";
+import type { ScrollView } from "react-native";
 import { Pressable, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Card, Button, ButtonRow, Pill, Avatar, SectionHeader, StatTile, Segmented, PressableCard, EmptyState, LoadingBlock, UnreadBadge, ListGroup, ListRow } from "@/src/components/UI";
+import { Screen, Card, Button, ButtonRow, Pill, Avatar, SectionHeader, StatTile, Segmented, PressableCard, EmptyState, LoadingBlock, UnreadBadge, ListGroup, ListRow, scrollToView } from "@/src/components/UI";
+import { TappableAvatar } from "@/src/components/PersonViewer";
 import { colors } from "@/src/lib/theme";
 import { appointmentTone, availabilityTone, discussionIsClosed, discussionTone, formatDateTime, humanize, pluralize } from "@/src/lib/format";
 import { useApp } from "@/src/context/AppContext";
@@ -12,7 +14,7 @@ import { NewsCard } from "@/src/components/NewsCard";
 import { MenteeFeedbackPanel } from "@/src/components/MenteeFeedbackPanel";
 import { useNews } from "@/src/lib/news";
 import { isNewPost } from "@/src/lib/newsFeed";
-import { apiCounsellorMe, apiCounsellorSetAvailability, apiListDiscussions, apiListAppointments, apiUpdateAppointmentStatus, apiRescheduleAppointment, CounsellorSelf, DiscussionRecord, AppointmentRecord } from "@/src/lib/api";
+import { apiCounsellorMe, apiCounsellorSetAvailability, apiListDiscussions, apiListAppointments, apiUpdateAppointmentStatus, apiRescheduleAppointment, avatarOf, CounsellorSelf, DiscussionRecord, AppointmentRecord } from "@/src/lib/api";
 import { useTheme } from "@/src/context/ThemeContext";
 import { GlassAvatarRing, GlassIconButton, GlassPill, Hero } from "@/src/components/Hero";
 import { AppearanceSetting } from "@/src/components/AppearanceSetting";
@@ -32,6 +34,11 @@ export default function CounsellorWorkspace() {
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
+  // Tiles jump to their section further down.
+  const scrollRef = useRef<ScrollView>(null);
+  const topicsRef = useRef<View>(null);
+  const inboxRef = useRef<View>(null);
+  const openProfile = () => router.push("/(counsellor)/profile");
   // Bumped after each successful refresh so the mentee feedback list picks up newly completed sessions.
   const [refreshCount, setRefreshCount] = useState(0);
 
@@ -81,12 +88,14 @@ export default function CounsellorWorkspace() {
   // Open conversations first, then closed ones, so nothing needing a reply is buried.
   const inbox = [...discussions].sort((a, b) => Number(discussionIsClosed(a.status)) - Number(discussionIsClosed(b.status)));
 
+  const topicNames = profile?.topics.map(topic => topic.name) ?? [];
   return <Screen
+    scrollRef={scrollRef}
     onRefresh={onRefresh}
     refreshing={refreshing}
     hero={
       <Hero
-        left={<GlassAvatarRing><Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={48} /></GlassAvatarRing>}
+        left={<GlassAvatarRing label="Open your profile" onPress={openProfile}><Avatar name={app.user?.name} uri={app.user?.avatarUrl} size={48} /></GlassAvatarRing>}
         right={<>
           <GlassIconButton icon="notifications-outline" label="Notifications" badge={app.unreadCount} onPress={() => router.push({ pathname: "/feature/[slug]", params: { slug: "notifications" } })} />
           <GlassIconButton icon="log-out-outline" label="Sign out" onPress={signOut} />
@@ -95,14 +104,20 @@ export default function CounsellorWorkspace() {
         title={app.user?.name || "Mentor"}
         subtitle={`Only discussions assigned to you appear here. You can hold up to ${CAPACITY} at a time.`}
       >
-        {loading ? null : <GlassPill icon={profile?.availability === "AVAILABLE" ? "radio-button-on" : "moon-outline"} label={humanize(profile?.availability || "OFFLINE")} />}
+        {loading ? null : <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <GlassPill icon={profile?.availability === "AVAILABLE" ? "radio-button-on" : "moon-outline"} label={humanize(profile?.availability || "OFFLINE")} />
+          {/* Your topics, at a glance. */}
+          {topicNames.slice(0, 3).map(name => <GlassPill key={name} icon="pricetag-outline" label={name} />)}
+          {topicNames.length > 3 ? <GlassPill label={`+${topicNames.length - 3} more`} /> : null}
+          {!topicNames.length ? <GlassPill icon="pricetag-outline" label="No topics yet" /> : null}
+        </View>}
       </Hero>
     }
   >
     {loading ? <LoadingBlock label="Loading your workspace…" /> : <>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <StatTile icon="pricetags-outline" label="Assigned topics" value={profile?.topics.length ?? 0} />
-        <StatTile icon="chatbubbles-outline" label="Active discussions" value={`${activeCount}/${CAPACITY}`} tone={atCapacity ? "amber" : "brand"} hint={atCapacity ? "At capacity" : undefined} />
+        <StatTile icon="pricetags-outline" label="Assigned topics" value={profile?.topics.length ?? 0} onPress={() => scrollToView(scrollRef, topicsRef)} />
+        <StatTile icon="chatbubbles-outline" label="Active discussions" value={`${activeCount}/${CAPACITY}`} tone={atCapacity ? "amber" : "brand"} hint={atCapacity ? "At capacity" : undefined} onPress={() => scrollToView(scrollRef, inboxRef)} />
         <StatTile icon="star-outline" label="Average rating" value={profile?.averageRating?.toFixed(1) ?? "—"} hint={`${profile?.ratingCount ?? 0} approved`} />
       </View>
 
@@ -121,15 +136,16 @@ export default function CounsellorWorkspace() {
         {atCapacity ? <Text style={{ color: colors.warning, fontSize: 14, lineHeight: 20 }}>You’re at your caseload limit of {CAPACITY}, so you can’t switch to Available until a discussion is completed.</Text> : null}
       </Card>
 
-      <SectionHeader title="Your assigned topics" />
+      <View ref={topicsRef} collapsable={false}><SectionHeader title="Your assigned topics" /></View>
       {profile?.topics.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{profile.topics.map(topic => <Pill key={topic.id} label={topic.name} tone="blue" />)}</View> : <Text style={{ color: colors.muted }}>No topics are assigned to you yet. An administrator can assign them.</Text>}
 
-      <SectionHeader title="Discussion inbox" subtitle={discussions.length ? `${pluralize(active.length, "active conversation")} · ${discussions.length} in total` : "Open a discussion to read and reply to the member."} />
+      <View ref={inboxRef} collapsable={false}><SectionHeader title="Discussion inbox" subtitle={discussions.length ? `${pluralize(active.length, "active conversation")} · ${discussions.length} in total` : "Open a discussion to read and reply to the member."} /></View>
       {inbox.length ? inbox.map(item => {
         const messages = item._count?.messages ?? 0;
         const unread = item.unreadCount ?? 0;
         return <PressableCard key={item.id} accessibilityLabel={`${item.title}. ${item.topic.name}. ${humanize(item.status)}. ${pluralize(messages, "message")}${unread ? `, ${unread} unread` : ""}.`} accessibilityHint="Opens the conversation" onPress={() => router.push({ pathname: "/discussion/[id]", params: { id: item.id } })} style={discussionIsClosed(item.status) ? { opacity: 0.8 } : undefined}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+            <TappableAvatar name={item.creator?.displayName || "Member"} uri={avatarOf(item.creator)} size={40} caption="Member" />
             <Text style={{ color: colors.ink, fontWeight: unread ? "900" : "800", fontSize: 16, lineHeight: 24, flex: 1 }}>{item.title}</Text>
             <UnreadBadge count={unread} />
             <Pill label={humanize(item.status)} tone={discussionTone(item.status)} />
@@ -141,7 +157,8 @@ export default function CounsellorWorkspace() {
       <SectionHeader title="Appointment requests" subtitle="Confirm, complete or record a no-show for your assigned sessions." />
       {appointments.length ? appointments.map(item => <Card key={item.id}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, flex: 1 }}>{item.member?.displayName || "Member"}</Text>
+          <TappableAvatar name={item.member?.displayName || "Member"} uri={avatarOf(item.member)} size={40} caption="Member" />
+          <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16, lineHeight: 24, flex: 1, alignSelf: "center" }}>{item.member?.displayName || "Member"}</Text>
           <Pill label={humanize(item.status)} tone={appointmentTone(item.status)} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -172,6 +189,7 @@ export default function CounsellorWorkspace() {
       <AppearanceSetting />
 
       <ListGroup>
+        <ListRow icon="person-circle-outline" title="Your profile" subtitle="Photo, personal details and topics" onPress={openProfile} />
         <ListRow icon="megaphone-outline" title="News & updates" subtitle="All announcements" badge={news.unseen ? `${news.unseen} new` : undefined} onPress={() => router.push("/news")} />
         <ListRow icon="gift-outline" title="Refer a friend" subtitle="Invite people to Mentorship+" onPress={() => router.push("/refer")} />
         <ListRow icon="document-text-outline" title="Policy & Guidelines" subtitle="How Mentorship+ works" onPress={() => router.push("/policies")} last />

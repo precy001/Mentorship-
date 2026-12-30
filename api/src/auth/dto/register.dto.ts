@@ -1,5 +1,5 @@
 import { IsDateString, IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { NIN_MESSAGE, NIN_PATTERN, NormalizeNin } from '../../common/nin';
+import { NIN_MESSAGE, NIN_OR_EMPTY_PATTERN, NormalizeNin } from '../../common/nin';
 
 export class RegisterDto {
   @IsEmail() @MaxLength(320) email!: string;
@@ -21,5 +21,6 @@ export class RegisterDto {
   /** Optional: the code of the person who invited them (Refer a friend). */
   @IsOptional() @IsString() @MaxLength(20) referralCode?: string;
   /** Required. Stored with the profile; not verified against NIMC. */
-  @NormalizeNin() @IsString({ message: NIN_MESSAGE }) @Matches(NIN_PATTERN, { message: NIN_MESSAGE }) nin!: string;
+  /** Optional (December 2026 review). Exactly 11 digits when given. */
+  @IsOptional() @NormalizeNin() @IsString({ message: NIN_MESSAGE }) @Matches(NIN_OR_EMPTY_PATTERN, { message: NIN_MESSAGE }) nin?: string;
 }

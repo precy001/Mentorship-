@@ -6,8 +6,10 @@ import { assignWaitingDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember, syn
 import { adminScope, memberArea, scopedMemberWhere } from '../common/admin-scope';
 import { adminCanSeeMember } from '../common/viewer-area';
 import { fromOtherSide, isFromOtherSide, viewerSide } from './receipts';
+import { PERSON } from '../common/person';
 
 const AUTHOR = { select: { id: true, displayName: true, role: true } } as const;
+
 const ACTIVE_ASSIGNMENTS = { where: { releasedAt: null }, select: { counsellor: { select: { userId: true } } } } as const;
 
 @Injectable()
@@ -83,7 +85,7 @@ export class DiscussionsService {
           if (activeAfterAssignment >= 5) await tx.counsellorProfile.update({ where: { id: candidates[0].id }, data: { availability: CounsellorAvailability.BUSY } });
         }
         await tx.userNotification.create({ data: { userId: user.id, title: 'Mentor assigned', body: `Your ${topic.name} discussion has been assigned to a mentor.`, type: 'DISCUSSION' } });
-        return tx.discussion.update({ where: { id: discussion.id }, data: { status: DiscussionStatus.ASSIGNED }, include: { topic: true, assignments: { include: { counsellor: { include: { user: { select: { displayName: true } } } } } }, messages: { orderBy: { createdAt: 'asc' } } } });
+        return tx.discussion.update({ where: { id: discussion.id }, data: { status: DiscussionStatus.ASSIGNED }, include: { topic: true, assignments: { include: { counsellor: { include: { user: PERSON } } } }, messages: { orderBy: { createdAt: 'asc' } } } });
       }
       await tx.userNotification.create({ data: { userId: user.id, title: 'Discussion received', body: `Your ${topic.name} discussion has been received. We will notify you when a mentor becomes available.`, type: 'DISCUSSION' } });
       return tx.discussion.findUnique({ where: { id: discussion.id }, include: { topic: true, messages: { orderBy: { createdAt: 'asc' } } } });
@@ -100,8 +102,8 @@ export class DiscussionsService {
         ? { assignments: { some: { releasedAt: null, counsellor: { userId: user.id } } } }
         : { creator: scopedMemberWhere(adminScope(user)) };
     const discussions = await this.prisma.discussion.findMany({ where, orderBy: { updatedAt: 'desc' }, include: {
-      topic: { select: { id: true, name: true } }, creator: { select: { id: true, displayName: true } },
-      assignments: { where: { releasedAt: null }, include: { counsellor: { include: { user: { select: { id: true, displayName: true } } } } } },
+      topic: { select: { id: true, name: true } }, creator: PERSON,
+      assignments: { where: { releasedAt: null }, include: { counsellor: { include: { user: PERSON } } } },
       _count: { select: { messages: true } },
       // Only the author of each message not seen yet: enough to count the unread ones from the other side.
       messages: { where: { readAt: null }, select: { authorId: true } },
@@ -115,8 +117,8 @@ export class DiscussionsService {
 
   async get(user: AuthenticatedUser, id: string) {
     const discussion = await this.prisma.discussion.findUnique({ where: { id }, include: {
-      topic: true, creator: { select: { id: true, displayName: true } },
-      assignments: { where: { releasedAt: null }, include: { counsellor: { include: { user: { select: { id: true, displayName: true } } } } } },
+      topic: true, creator: PERSON,
+      assignments: { where: { releasedAt: null }, include: { counsellor: { include: { user: PERSON } } } },
       messages: { orderBy: { createdAt: 'asc' }, include: { author: AUTHOR } },
     } });
     if (!discussion) throw new NotFoundException('Discussion not found.');

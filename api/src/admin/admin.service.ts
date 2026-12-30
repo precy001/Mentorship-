@@ -10,7 +10,8 @@ import { StorageService, type UploadableImage } from '../storage/storage.service
 import { ServiceAreasService } from '../service-areas/service-areas.service';
 import { CONTENT_IMAGE_FOLDER, DEFAULT_AUDIENCE, type Audience } from '../content/content.constants';
 import { createNotification } from '../notifications/notifications.service';
-import { assignWaitingDiscussions, countActiveDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember } from '../discussions/assignment.util';
+import { assignWaitingDiscussions, countActiveDiscussions, MAX_ACTIVE_DISCUSSIONS, mentorsForMember, syncCounsellorWorkload } from '../discussions/assignment.util';
+import * as bcrypt from 'bcryptjs';
 import { publicPage } from '../common/public-url';
 import { adminScope, areaLabel, memberArea, sameArea, scopedAreaWhere, scopedMemberWhere, type Area } from '../common/admin-scope';
 
@@ -20,6 +21,10 @@ type AreaInput = { state?: string | null; lga?: string | null };
 type ResourceInput = { title: string; category: string; readTime?: string; description: string; imageUrl?: string | null } & AudienceInput & AreaInput;
 type ScholarshipInput = { title: string; provider: string; level: string; deadline: string; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & AudienceInput & AreaInput;
 type GrantInput = { title: string; provider: string; amount?: string | null; deadline?: string | null; eligibility: string; description: string; imageUrl?: string | null; applyUrl?: string | null } & AudienceInput & AreaInput;
+
+/** Deleted accounts get an address under this reserved, never-deliverable domain (RFC 2606). */
+const DELETED_EMAIL_DOMAIN = '@deleted.invalid';
+const NOT_DELETED: Prisma.UserWhereInput = { NOT: { email: { endsWith: DELETED_EMAIL_DOMAIN } } };
 
 @Injectable()
 export class AdminService {
@@ -337,7 +342,7 @@ export class AdminService {
       this.prisma.resource.count({ where: { isActive: true, ...contentArea } }),
       this.prisma.scholarship.count({ where: { isActive: true, ...contentArea } }),
       this.prisma.grant.count({ where: { isActive: true, ...contentArea } }),
-      scope.all ? this.prisma.user.count() : Promise.resolve(null),
+      scope.all ? this.prisma.user.count({ where: NOT_DELETED }) : Promise.resolve(null),
     ]);
     const users = allUsers ?? members + counsellors + admins;
     return { users, members, counsellors, admins, topics, openDiscussions, appointments, pendingRatings, resources, scholarships, grants, area: scope.area };
@@ -360,11 +365,12 @@ export class AdminService {
         ] };
     if (!scope.all && roleFilter && roleFilter !== 'COUNSELLOR' && roleFilter !== 'ADMIN') return [];
     return this.prisma.user.findMany({
-      where: { AND: [searchWhere, scopeWhere] },
+      // Deleted accounts are kept only as "Deleted account" on other people's records, not listed here.
+      where: { AND: [searchWhere, scopeWhere, NOT_DELETED] },
       orderBy: { createdAt: 'desc' }, take: 100,
       select: { id: true, email: true, displayName: true, role: true, status: true, emailVerifiedAt: true, createdAt: true, adminState: true, adminLga: true,
         counsellorProfile: { select: { availability: true, averageRating: true, ratingCount: true, state: true, lga: true, topics: { include: { topic: { select: { id: true, name: true } } } } } },
-        profile: { select: { category: { select: { name: true } }, subcategory: { select: { name: true } } } } },
+        profile: { select: { avatarUrl: true, category: { select: { name: true } }, subcategory: { select: { name: true } } } } },
     });
   }
 
@@ -463,6 +469,97 @@ export class AdminService {
       await tx.auditLog.create({ data: { actorId: actor.id, action: 'USER_STATUS_CHANGED', entityType: 'User', entityId: userId, metadata: { from: target.status, to: status } } });
       return updated;
     });
+  }
+
+  /**
+   * Deletes an account (the trash icon in Accounts). An LGA admin can delete the mentors of their own LGA; the Super
+   * Admin any account except a Super Admin's; nobody their own.
+   *
+   * The person's details are erased (name, email, phone, date of birth, NIN, school, photo, check-ins, goals,
+   * notifications, sign-ins) and the account can never sign in again; the email address is freed for a new sign-up.
+   * What other people need stays, under "Deleted account": the other side of their discussions, past appointments and
+   * ratings, and the LGA/LCDA (for anonymous counts). Their active work is closed or handed back for reassignment, and
+   * the deletion is written to the audit trail with who did it and whose account it was.
+   */
+  async deleteAccount(actor: AuthenticatedUser, userId: string) {
+    const scope = adminScope(actor);
+    const target = await this.prisma.user.findUnique({ where: { id: userId }, include: { counsellorProfile: true, profile: true } });
+    if (!target) throw new NotFoundException('Account not found.');
+    if (target.id === actor.id) throw new BadRequestException('You cannot delete your own account.');
+    if (!scope.all && !(target.role === UserRole.COUNSELLOR && sameArea(target.counsellorProfile, scope.area))) throw new NotFoundException('Account not found.');
+    if (target.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('A Super Admin account cannot be deleted here.');
+    if (target.email.endsWith(DELETED_EMAIL_DOMAIN)) throw new BadRequestException('This account has already been deleted.');
+
+    const area = target.role === UserRole.ADMIN ? (target.adminLga ? { state: target.adminState, lga: target.adminLga } : null)
+      : target.role === UserRole.COUNSELLOR ? (target.counsellorProfile?.lga ? { state: target.counsellorProfile.state, lga: target.counsellorProfile.lga } : null)
+        : await memberArea(this.prisma, userId);
+    const unusablePassword = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
+
+    await this.prisma.$transaction(async tx => {
+      // A mentor's active discussions go back for reassignment and their upcoming sessions are cancelled (members told).
+      if (target.counsellorProfile) {
+        if (target.role === UserRole.COUNSELLOR) await this.releaseCounsellorWork(tx, target.counsellorProfile.id, 'COUNSELLOR_ACCOUNT_DELETED');
+        await tx.counsellorTopicAssignment.deleteMany({ where: { counsellorId: target.counsellorProfile.id } });
+        await tx.counsellorProfile.update({ where: { id: target.counsellorProfile.id }, data: { availability: CounsellorAvailability.OFFLINE } });
+      }
+      // A member's open discussions are closed (their mentors told and freed) and upcoming sessions cancelled.
+      const openDiscussions = await tx.discussion.findMany({
+        where: { creatorId: userId, status: { notIn: [DiscussionStatus.COMPLETED, DiscussionStatus.CANCELLED] } },
+        select: { id: true, title: true, assignments: { where: { releasedAt: null }, select: { counsellorId: true, counsellor: { select: { userId: true } } } } },
+      });
+      if (openDiscussions.length) {
+        const ids = openDiscussions.map(item => item.id);
+        await tx.discussion.updateMany({ where: { id: { in: ids } }, data: { status: DiscussionStatus.CANCELLED } });
+        await tx.discussionAssignment.updateMany({ where: { discussionId: { in: ids }, releasedAt: null }, data: { releasedAt: new Date(), releaseReason: 'MEMBER_ACCOUNT_DELETED' } });
+        const counsellors = new Set<string>();
+        for (const discussion of openDiscussions) {
+          for (const assignment of discussion.assignments) {
+            counsellors.add(assignment.counsellorId);
+            await createNotification(tx, assignment.counsellor.userId, 'Discussion closed', `“${discussion.title}” was closed because the member’s account was deleted.`, 'DISCUSSION');
+          }
+        }
+        for (const counsellorId of counsellors) await syncCounsellorWorkload(tx, counsellorId);
+      }
+      const upcoming = await tx.appointment.findMany({
+        where: { memberId: userId, status: { in: [AppointmentStatus.REQUESTED, AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED] } },
+        select: { id: true, counsellor: { select: { userId: true } }, topic: { select: { name: true } } },
+      });
+      if (upcoming.length) {
+        await tx.appointment.updateMany({ where: { id: { in: upcoming.map(item => item.id) } }, data: { status: AppointmentStatus.CANCELLED } });
+        for (const item of upcoming) {
+          await createNotification(tx, item.counsellor.userId, 'Appointment cancelled', `A ${item.topic?.name || 'mentoring'} appointment was cancelled because the member’s account was deleted.`, 'APPOINTMENT');
+        }
+      }
+      // Personal records nobody else needs.
+      await tx.activityRecord.deleteMany({ where: { userId } });
+      await tx.userNotification.deleteMany({ where: { userId } });
+      await tx.memberInterest.deleteMany({ where: { userId } });
+      await tx.authToken.deleteMany({ where: { userId } });
+      await tx.counsellorInvitation.updateMany({ where: { email: target.email, acceptedAt: null }, data: { expiresAt: new Date() } });
+      // The account itself: no way to sign in, no personal details, email free for a new sign-up.
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: `deleted-${userId}${DELETED_EMAIL_DOMAIN}`, displayName: 'Deleted account', passwordHash: unusablePassword,
+          role: UserRole.MEMBER, status: UserStatus.DEACTIVATED, adminState: null, adminLga: null, referralCode: null,
+        },
+      });
+      if (target.profile) {
+        const data = target.profile.profileData && typeof target.profile.profileData === 'object' && !Array.isArray(target.profile.profileData) ? target.profile.profileData as Prisma.JsonObject : {};
+        await tx.userProfile.update({
+          where: { userId },
+          data: { phoneNumber: null, dateOfBirth: null, avatarUrl: null, profileData: { lga: data.lga ?? null, lcda: data.lcda ?? null } },
+        });
+      }
+      // Who deleted whose account, kept in the audit trail.
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id, action: 'ACCOUNT_DELETED', entityType: 'User', entityId: userId,
+          metadata: { name: target.displayName, email: target.email, role: target.role, ...(area?.lga ? { state: area.state, lga: area.lga } : {}) },
+        },
+      });
+    });
+    return { deleted: true, id: userId };
   }
 
   /** The LGA a new mentor will belong to: the inviting admin's own LGA, or the one the Super Admin chose. */

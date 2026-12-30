@@ -18,6 +18,13 @@ export class MembershipController {
     return { lgas: await this.serviceAreas.listActiveLgas(state) };
   }
 
+  /** Every LGA/LCDA for the single sign-up list, each marked open or not yet open: GET /membership/areas */
+  @Get('areas')
+  async getSignUpAreas() {
+    const areas = await this.serviceAreas.listSignUpAreas();
+    return { areas, openCount: areas.filter((area) => area.open).length };
+  }
+
   /** Active LCDAs of one LGA only: GET /membership/lcdas?state=Lagos&lga=Alimosho */
   @Get('lcdas')
   async getLcdas(@Query('state') state: string, @Query('lga') lga: string) {

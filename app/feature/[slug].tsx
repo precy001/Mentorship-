@@ -16,6 +16,8 @@ import { useApp } from "@/src/context/AppContext";
 import { colors } from "@/src/lib/theme";
 import { apiCreateActivity, apiListActivities, apiNotificationPage, apiRescheduleAppointment, ActivityRecord, UserNotification, apiDiscussionTopics, apiListAppointments, apiCreateAppointment, apiUpdateAppointmentStatus, DiscussionTopic, AppointmentRecord, apiMyRatings, apiCreateRating, MyRating } from "@/src/lib/api";
 import { useTheme } from "@/src/context/ThemeContext";
+import { PersonRow } from "@/src/components/PersonViewer";
+import { avatarOf } from "@/src/lib/api";
 
 const MOODS: { value: string; icon: IconName }[] = [
   { value: "Great", icon: "happy" },
@@ -177,7 +179,8 @@ export default function FeatureScreen() {
           <Pill label={humanize(item.status)} tone={appointmentTone(item.status)} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name="calendar-outline" size={16} color={colors.muted} /><Text style={{ color: colors.ink, flex: 1 }}>{formatTimeRange(item.startsAt, item.endsAt)}</Text></View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name="person-outline" size={16} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 14, flex: 1 }}>{item.counsellor.user.displayName || "Assigned mentor"}</Text></View>
+        {/* Your mentor's photo and name; tap to view the photo. */}
+        <PersonRow name={item.counsellor.user.displayName || "Assigned mentor"} uri={avatarOf(item.counsellor.user)} label="Your mentor" size={40} />
         {item.status === "RESCHEDULED" && item.rescheduledById && item.rescheduledById !== app.user?.id ? <Button title="Confirm the new time" icon="checkmark" size="sm" onPress={() => void confirmProposedTime(item)} /> : null}
         {item.status === "RESCHEDULED" && item.rescheduledById === app.user?.id ? <Text style={{ color: colors.muted, fontSize: 14 }}>Waiting for your mentor to confirm the new time.</Text> : null}
         {["REQUESTED", "CONFIRMED", "RESCHEDULED"].includes(item.status) && new Date(item.startsAt).getTime() > Date.now() ? <Button title={reschedulingId === item.id ? "Hide reschedule" : "Reschedule"} icon="time-outline" variant="secondary" size="sm" onPress={() => setReschedulingId(current => current === item.id ? null : item.id)} /> : null}
@@ -330,7 +333,7 @@ export default function FeatureScreen() {
 
     {slug === "help" && <>
       {[
-        ["Why do you ask for my NIN?", "Your National Identification Number is a required part of your profile. It is stored privately with your account. It is not yet checked against NIMC records, and the app does not claim that it has been verified."],
+        ["Do I have to give my NIN?", "No. Your National Identification Number is optional. If you add it, it is stored privately with your account and is not shown to mentors or other members. It is not checked against NIMC records, and the app does not claim that it has been verified."],
         ["Why can’t I see some grants or scholarships?", "Each opportunity is published for a particular group (for example students, or business owners and artisans). You see the ones that match the membership category in your profile. You can change your category under Profile."],
         ["Are scholarships verified?", "Opportunities are published by Mentorship+ administrators. Confirm eligibility and deadlines directly with the provider before applying."],
         ["Can mentors see my journal?", "Your private wellbeing entries are tied to your account and are not included in general administrator analytics or mentor discussion access."],

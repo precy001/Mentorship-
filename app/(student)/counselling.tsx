@@ -15,6 +15,8 @@ import {
   DiscussionTopic,
 } from "@/src/lib/api";
 import { useTheme } from "@/src/context/ThemeContext";
+import { TappableAvatar } from "@/src/components/PersonViewer";
+import { avatarOf } from "@/src/lib/api";
 
 // Matches the server limits in api/src/discussions/discussions.dto.ts.
 const TITLE_MIN = 4;
@@ -203,9 +205,13 @@ export default function Counselling() {
                 <UnreadBadge count={unread} />
                 <Pill label={humanize(item.status)} tone={discussionTone(item.status)} />
               </View>
-              <Text style={{ color: colors.muted, fontSize: 14 }}>
-                {item.topic.name} · {pluralize(messages, "message")}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                {/* Your mentor's photo (tap to view); none yet while a mentor is being assigned. */}
+                {item.assignments?.[0] ? <TappableAvatar name={item.assignments[0].counsellor.user.displayName || "Your mentor"} uri={avatarOf(item.assignments[0].counsellor.user)} size={28} caption="Your mentor" /> : null}
+                <Text style={{ color: colors.muted, fontSize: 14, flex: 1 }}>
+                  {item.assignments?.[0]?.counsellor.user.displayName ? `${item.assignments[0].counsellor.user.displayName} · ` : ""}{item.topic.name} · {pluralize(messages, "message")}
+                </Text>
+              </View>
             </PressableCard>
           );
         })

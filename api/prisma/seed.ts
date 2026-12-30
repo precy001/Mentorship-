@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { isPartnerLga, RETIRED_SERVICE_AREAS, SERVICE_AREAS } from './data/service-areas';
+import { isPartnerLga, LGA_COUNCIL_AREAS, MISSING_LCDAS, RETIRED_SERVICE_AREAS, SERVICE_AREAS } from './data/service-areas';
 import { STARTER_RESOURCES, STARTER_SCHOLARSHIPS } from './data/starter-content';
 
 const prisma = new PrismaClient();
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   for (const [state, lga, lcda] of RETIRED_SERVICE_AREAS) {
     await prisma.serviceArea.updateMany({ where: { state, lga, lcda, isActive: true }, data: { isActive: false } });
   }
-  for (const [state, lga, lcda] of SERVICE_AREAS) {
+  for (const [state, lga, lcda] of [...SERVICE_AREAS, ...LGA_COUNCIL_AREAS, ...MISSING_LCDAS]) {
     await prisma.serviceArea.upsert({ where: { state_lga_lcda: { state, lga, lcda } }, update: {}, create: { state, lga, lcda, isActive: isPartnerLga(state, lga) } });
   }
   // Each LGA's on/off switch (Super Admin). Only partner LGAs start switched on; an existing switch is left alone.

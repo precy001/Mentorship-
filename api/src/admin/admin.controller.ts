@@ -21,6 +21,8 @@ export class AdminController {
   /** ?search=…&role=MEMBER|COUNSELLOR|ADMIN|SUPER_ADMIN. LGA admins only ever get their own LGA's mentors and admins. */
   @Get('users') users(@CurrentUser() actor: AuthenticatedUser, @Query('search') search?: string, @Query('role') role?: string) { return this.admin.listUsers(actor, search, role); }
   @Patch('users/:id/status') setStatus(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: AccountStatusDto) { return this.admin.setAccountStatus(actor, id, dto.status as UserStatus); }
+  /** Deletes an account (trash icon): an LGA admin their LGA's mentors, the Super Admin any account but a Super Admin's. */
+  @Delete('users/:id') deleteAccount(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string) { return this.admin.deleteAccount(actor, id); }
   @Patch('users/:id/role') setRole(@CurrentUser() actor: AuthenticatedUser, @Param('id') id: string, @Body() dto: UserRoleDto) { return this.admin.setRole(actor, id, dto.role as UserRole, { state: dto.state, lga: dto.lga }); }
   @Post('counsellors/invitations') inviteCounsellor(@CurrentUser() actor: AuthenticatedUser, @Body() dto: CounsellorInvitationDto) { return this.admin.inviteCounsellor(actor, dto.email, dto.topicIds, { state: dto.state, lga: dto.lga }); }
   /** Administrators create an invitation to share from their own WhatsApp (admin-only, like email invitations). */

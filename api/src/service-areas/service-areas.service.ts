@@ -1,8 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Area } from '../common/admin-scope';
+import { councilAreaName, SIGN_UP_AREAS } from '../../prisma/data/service-areas';
 
 export type ActiveLga = { state: string; lga: string; lcdaCount: number };
+/** One row of the sign-up list: an LGA's council area or an LCDA, and whether sign-up is open there. */
+export type SignUpArea = { state: string; lga: string; lcda: string; open: boolean };
 export type AreaInput = { state: string; lga: string; lcda: string };
 const lgaKey = (state: string, lga: string) => `${state}::${lga}`;
 
@@ -55,6 +58,36 @@ export class ServiceAreasService {
       groups.set(key, group);
     }
     return [...groups.values()];
+  }
+
+  /**
+   * Every LGA/LCDA in one list for sign-up (Lagos's 57): open areas first (switched-on LGAs, active areas only), then
+   * every other one marked as not open yet, so people can see their area is coming. Areas an administrator added
+   * outside the standard list are included too. Retired pairings never appear.
+   */
+  async listSignUpAreas(): Promise<SignUpArea[]> {
+    const [rows, open] = await Promise.all([
+      this.prisma.serviceArea.findMany({ orderBy: ORDER, select: { state: true, lga: true, lcda: true, isActive: true } }),
+      this.openLgaKeys(),
+    ]);
+    const areas: SignUpArea[] = [];
+    const seen = new Set<string>();
+    const add = (state: string, lga: string, lcda: string, isOpen: boolean) => {
+      const key = `${lgaKey(state, lga)}::${lcda}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      areas.push({ state, lga, lcda, open: isOpen });
+    };
+    for (const row of rows) if (row.isActive && open.has(lgaKey(row.state, row.lga))) add(row.state, row.lga, row.lcda, true);
+    for (const [state, lga, lcda] of SIGN_UP_AREAS) if (!open.has(lgaKey(state, lga))) add(state, lga, lcda, false);
+    const standard = new Set(SIGN_UP_AREAS.map(([state, lga]) => lgaKey(state, lga)));
+    for (const row of rows) {
+      const key = lgaKey(row.state, row.lga);
+      if (!open.has(key) && !standard.has(key) && row.lga !== 'Other / not listed') add(row.state, row.lga, row.lcda, false);
+    }
+    // Open first; then by state and LGA, each LGA's own council area before its LCDAs.
+    const rank = (area: SignUpArea) => (area.lcda === councilAreaName(area.lga) ? 0 : 1);
+    return areas.sort((a, b) => Number(b.open) - Number(a.open) || a.state.localeCompare(b.state) || a.lga.localeCompare(b.lga) || rank(a) - rank(b) || a.lcda.localeCompare(b.lcda));
   }
 
   /** Active LCDAs that belong to exactly one LGA. */

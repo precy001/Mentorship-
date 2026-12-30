@@ -5,6 +5,7 @@ import type { AuthenticatedUser } from '../auth/decorators/current-user.decorato
 import { createNotification } from '../notifications/notifications.service';
 import { ACTIVE_DISCUSSION_STATUSES, MAX_ACTIVE_DISCUSSIONS } from '../discussions/assignment.util';
 import { adminScope, memberArea, scopedMemberWhere } from '../common/admin-scope';
+import { PERSON } from '../common/person';
 import { adminCanSeeMember } from '../common/viewer-area';
 import { mentorsForMember } from '../discussions/assignment.util';
 
@@ -58,8 +59,8 @@ export class AppointmentsService {
       where,
       orderBy: { startsAt: 'asc' },
       include: {
-        member: { select: { id: true, displayName: true } },
-        counsellor: { include: { user: { select: { id: true, displayName: true } } } },
+        member: PERSON,
+        counsellor: { include: { user: PERSON } },
         topic: { select: { id: true, name: true } },
       },
     });
@@ -99,7 +100,7 @@ export class AppointmentsService {
 
         const appointment = await tx.appointment.create({
           data: { memberId: user.id, counsellorId: chosen.id, topicId: topic.id, startsAt, endsAt, notes: input.notes?.trim() || null, status: AppointmentStatus.REQUESTED },
-          include: { topic: true, counsellor: { include: { user: { select: { id: true, displayName: true } } } } },
+          include: { topic: true, counsellor: { include: { user: PERSON } } },
         });
 
         await createNotification(tx, appointment.counsellor.user.id, 'New appointment request', `A member requested a ${topic.name} appointment. Open your workspace to confirm it.`, 'APPOINTMENT');
@@ -139,8 +140,8 @@ export class AppointmentsService {
           where: { id },
           data: { startsAt, endsAt, status: AppointmentStatus.RESCHEDULED, rescheduledById: user.id, rescheduledAt: new Date() },
           include: {
-            member: { select: { id: true, displayName: true } },
-            counsellor: { include: { user: { select: { id: true, displayName: true } } } },
+            member: PERSON,
+            counsellor: { include: { user: PERSON } },
             topic: { select: { id: true, name: true } },
           },
         });
@@ -195,7 +196,7 @@ export class AppointmentsService {
       if (moved.count !== 1) throw new BadRequestException('This appointment was just updated. Refresh and try again.');
       const updated = await tx.appointment.findUniqueOrThrow({
         where: { id },
-        include: { member: { select: { id: true, displayName: true } }, counsellor: { include: { user: { select: { id: true, displayName: true } } } }, topic: { select: { id: true, name: true } } },
+        include: { member: PERSON, counsellor: { include: { user: PERSON } }, topic: { select: { id: true, name: true } } },
       });
 
       const topicName = updated.topic?.name || 'mentoring';

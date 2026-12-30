@@ -31,6 +31,23 @@ export const SERVICE_AREAS: readonly ServiceAreaSeed[] = [
 ];
 
 /**
+ * The 20 LGAs' own council areas (the part of each LGA that isn't in one of its LCDAs, e.g. Ikorodu town). With the
+ * 37 LCDAs (the 36 above plus MISSING_LCDAS) they make Lagos's 57 LGAs/LCDAs, all shown in one list at sign-up.
+ * Added by migration 20261230090000_lga_council_areas; keep the two in sync (api/test/review-update.spec.ts checks).
+ */
+export const councilAreaName = (lga: string) => `${lga} Local Government`;
+export const LGA_COUNCIL_AREAS: readonly ServiceAreaSeed[] = [
+  'Agege', 'Ajeromi-Ifelodun', 'Alimosho', 'Amuwo-Odofin', 'Apapa', 'Badagry', 'Epe', 'Eti-Osa', 'Ibeju-Lekki', 'Ifako-Ijaiye',
+  'Ikeja', 'Ikorodu', 'Kosofe', 'Lagos Island', 'Lagos Mainland', 'Mushin', 'Ojo', 'Oshodi-Isolo', 'Shomolu', 'Surulere',
+].map((lga) => ['Lagos', lga, councilAreaName(lga)] as const);
+
+/** A real LCDA that the original list left out (Eti-Osa has three: Ikoyi-Obalende, Iru/Victoria Island, Eti-Osa East). */
+export const MISSING_LCDAS: readonly ServiceAreaSeed[] = [['Lagos', 'Eti-Osa', 'Eti-Osa East LCDA']];
+
+/** Everything a person can live in, for the sign-up list: the 57 LGAs/LCDAs (not "Other / not listed"). */
+export const SIGN_UP_AREAS: readonly ServiceAreaSeed[] = [...LGA_COUNCIL_AREAS, ...SERVICE_AREAS.filter(([, lga]) => lga !== 'Other / not listed'), ...MISSING_LCDAS];
+
+/**
  * LGAs that have partnered with Dabyles. Only these are open for sign-up on a new database; every other area is
  * created switched off. On a live database the Super Admin switches areas on and off in the app instead.
  */

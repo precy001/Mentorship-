@@ -104,7 +104,7 @@ export class AuthService {
           phoneNumber: dto.phoneNumber?.trim(),
           dateOfBirth,
           stateOfResidence: area.state,
-          profileData: { lga: area.lga, lcda: area.lcda, school: dto.school?.trim() || null, nin: dto.nin },
+          profileData: { lga: area.lga, lcda: area.lcda, school: dto.school?.trim() || null, nin: dto.nin || null },
         } },
       },
       select: { id: true, email: true },

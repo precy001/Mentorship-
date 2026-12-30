@@ -60,9 +60,10 @@ export class ProfileService {
     const profileData: Prisma.JsonObject = existingData && typeof existingData === 'object' && !Array.isArray(existingData) ? { ...(existingData as Prisma.JsonObject) } : {};
     if (input.school !== undefined) profileData.school = input.school.trim() || null;
     if (input.nin !== undefined) {
+      // Optional: empty removes it; otherwise exactly 11 digits.
       const nin = input.nin.replace(/[\s-]/g, '');
-      if (!/^\d{11}$/.test(nin)) throw new BadRequestException('Enter your 11-digit National Identification Number (NIN).');
-      profileData.nin = nin;
+      if (nin && !/^\d{11}$/.test(nin)) throw new BadRequestException('Enter your 11-digit National Identification Number (NIN).');
+      profileData.nin = nin || null;
     }
     const profileDataChanged = input.school !== undefined || input.nin !== undefined;
 

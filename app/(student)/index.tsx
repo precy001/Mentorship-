@@ -47,7 +47,6 @@ export default function StudentHome() {
   const doneGoals = app.goals.filter(g => g.done).length;
   const lastCheckin = app.checkins[0];
   const checkedInToday = !!lastCheckin && new Date(lastCheckin.createdAt).toDateString() === new Date().toDateString();
-  const missingNin = (app.user?.role === "member" || app.user?.role === "student") && !app.user?.nin;
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -68,16 +67,6 @@ export default function StudentHome() {
         />
       }
     >
-      {missingNin ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Complete your profile: add your NIN" onPress={() => router.push("/(student)/profile")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.warningBg, borderRadius: 18, padding: 16, opacity: pressed ? 0.9 : 1 })}>
-          <Ionicons name="card-outline" size={22} color={colors.warning} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: colors.ink, fontWeight: "800" }}>Complete your profile</Text>
-            <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>Your NIN is now required. Add it in your profile.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.warning} />
-        </Pressable>
-      ) : null}
 
       {/* The mood check-in comes first; the latest News & updates follow as swipeable cards. */}
       <HomeCarousel footerAction={news.items.length ? { label: news.unseen ? `See all news (${news.unseen} new)` : "See all news", onPress: () => router.push("/news") } : undefined}>

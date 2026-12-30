@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BackHandler, LayoutChangeEvent, Pressable, ScrollView, Text, View } from "react-native";
 import { AppAlert } from "@/src/lib/alert";
 import { router } from "expo-router";
-import { Screen, Card, Button, Field, Pill, Row, SectionHeader, StatTile, Chip, EmptyState, Avatar, LoadingBlock, IconBadge, BackLink } from "@/src/components/UI";
+import { Screen, Card, Button, Field, Pill, Row, SectionHeader, StatTile, Chip, EmptyState, Avatar, LoadingBlock, IconBadge, BackLink, scrollToView } from "@/src/components/UI";
 import type { IconName } from "@/src/components/UI";
 import { AudienceField, DatePickerField, ImageUploadField, SelectField, SmartImage, Toast } from "@/src/components/Forms";
 import { InviteCounsellorCard } from "@/src/components/InviteCounsellorCard";
@@ -20,7 +20,7 @@ import {
   apiAdminAppointments, apiAdminAssignTopics, apiAdminAuditLogs, apiAdminAutoAssignDiscussion, apiAdminCreateResource,
   apiAdminCreateScholarship, apiAdminCreateTopic, apiAdminDashboard, apiAdminDeleteResource, apiAdminDeleteScholarship,
   apiAdminModerateRating, apiAdminPendingRatings, apiAdminResources, apiAdminScholarships,
-  apiAdminServiceAreas, apiAdminSetAccountStatus, apiAdminSetCounsellorAvailability, apiAdminSetResourceActive,
+  apiAdminServiceAreas, apiAdminSetAccountStatus, apiAdminDeleteAccount, apiAdminSetCounsellorAvailability, apiAdminSetResourceActive,
   apiAdminSetRole, apiAdminSetScholarshipActive, apiAdminSetServiceAreaActive, apiAdminCreateServiceArea, apiAdminUpdateServiceArea, apiAdminDeleteServiceArea, apiAdminDeleteLga, apiAdminSetLgaActive, apiAdminRenameLga, apiAdminSetTopicActive, apiAdminTopics,
   apiAdminUnassignedDiscussions, apiAdminUpdateResource, apiAdminUpdateScholarship, apiAdminUploadContentImage, apiAdminUsers, apiMe,
 } from "@/src/lib/api";
@@ -34,6 +34,8 @@ import {
   validateInteger, validateLength,
 } from "@/src/lib/validation";
 import { useTheme } from "@/src/context/ThemeContext";
+import { auditSummary } from "@/src/lib/audit";
+import { TappableAvatar } from "@/src/components/PersonViewer";
 import { AppearanceSetting } from "@/src/components/AppearanceSetting";
 
 type FormErrors = Record<string, string | null>;
@@ -55,6 +57,12 @@ export default function AdminDashboard() {
   useTheme();
   const app = useApp();
   const scrollRef = useRef<ScrollView>(null);
+  // Overview tiles open their section and, inside Mentoring, scroll to the list they count.
+  const appointmentsAnchor = useRef<View>(null);
+  const unassignedAnchor = useRef<View>(null);
+  const ratingsAnchor = useRef<View>(null);
+  const topicsAnchor = useRef<View>(null);
+  const [jumpTo, setJumpTo] = useState<React.RefObject<View | null> | null>(null);
   const { toast, show: showToast, hide: hideToast } = useToast();
   const [section, setSection] = useState<AdminSection>("overview");
 
@@ -260,6 +268,19 @@ export default function AdminDashboard() {
     const label = status === "ACTIVE" ? "reactivate" : status.toLowerCase().replace("deactivated", "deactivate").replace("suspended", "suspend");
     if (!(await confirmAction({ title: "Change account status", message: `Are you sure you want to ${label} ${user.email}?`, destructive: status !== "ACTIVE" }))) return;
     await perform(`status-${user.id}`, "Status update failed", () => apiAdminSetAccountStatus(user.id, status), { title: "Account updated", message: `${user.email} is now ${status.toLowerCase()}.` });
+  };
+
+  /** Trash icon: permanently deletes the account after a clear warning. The server re-checks the admin's scope. */
+  const deleteAccount = async (user: AdminUser) => {
+    const who = user.displayName || user.email;
+    const extra = user.role === "COUNSELLOR" ? " Their active discussions go back for reassignment and their upcoming sessions are cancelled (members are told)." : user.role === "MEMBER" ? " Their open discussions are closed and upcoming sessions cancelled (their mentors are told)." : "";
+    if (!(await confirmAction({
+      title: "Delete this account?",
+      message: `${who} (${roleLabel(user.role)}) will be deleted permanently. Their name, email, phone, photo and personal records are erased and they can no longer sign in.${extra} Past conversations stay for the other person, shown as “Deleted account”. This is recorded in the audit trail and can’t be undone.`,
+      confirmText: "Delete account",
+      destructive: true,
+    }))) return;
+    await perform(`delete-${user.id}`, "Could not delete the account", () => apiAdminDeleteAccount(user.id), { title: "Account deleted", message: `${who}’s account was deleted. The deletion is recorded in the audit trail.` });
   };
 
   const assignAllTopics = async (user: AdminUser) => {
@@ -608,6 +629,22 @@ export default function AdminDashboard() {
     setSection(next);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
+  /** An overview tile: open its section (Accounts with the matching filter), then scroll to its list if it has one. */
+  const openFromTile = (next: AdminSection, options: { anchor?: React.RefObject<View | null>; role?: AdminUser["role"] | "" } = {}) => {
+    if (next === "accounts" && options.role !== undefined) {
+      setSearch("");
+      setRoleFilter(options.role);
+      void searchUsers("", options.role);
+    }
+    switchSection(next);
+    if (options.anchor) setJumpTo(options.anchor);
+  };
+  useEffect(() => {
+    if (!jumpTo) return;
+    // After the section has rendered.
+    const timer = setTimeout(() => { scrollToView(scrollRef, jumpTo); setJumpTo(null); }, 150);
+    return () => clearTimeout(timer);
+  }, [jumpTo, section]);
   const attention = pendingRatings.length + unassignedDiscussions.length + counsellorRequests.length;
   const sections: { key: AdminSection; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
@@ -620,18 +657,20 @@ export default function AdminDashboard() {
     { key: "grants", label: "Grants" },
     { key: "platform", label: "Platform" },
   ];
-  const statTiles: { label: string; value: number; icon: IconName; tone?: "brand" | "green" | "amber" | "red" | "neutral"; highlight?: boolean }[] = stats ? [
-    { label: adminArea ? "Accounts in your LGA" : "Total accounts", value: stats.users, icon: "people-outline" },
-    { label: adminArea ? `Members in ${adminArea.lga}` : "Active members", value: stats.members, icon: "person-outline" },
-    { label: "Mentors", value: stats.counsellors, icon: "chatbubbles-outline" },
-    { label: "Administrators", value: stats.admins, icon: "shield-checkmark-outline" },
-    { label: "Active topics", value: stats.topics, icon: "pricetags-outline" },
-    { label: "Open discussions", value: stats.openDiscussions, icon: "chatbubble-ellipses-outline" },
-    { label: "Upcoming appointments", value: stats.appointments, icon: "calendar-outline" },
-    { label: "Ratings to review", value: stats.pendingRatings, icon: "star-half-outline", tone: "amber", highlight: stats.pendingRatings > 0 },
-    { label: "Published resources", value: stats.resources, icon: "book-outline" },
-    { label: "Published scholarships", value: stats.scholarships, icon: "school-outline" },
-    { label: "Published grants", value: stats.grants ?? grants.filter((g) => g.isActive).length, icon: "cash-outline" },
+  // Every tile opens what it counts. An LGA admin's account list has no filters (mentors and fellow admins only),
+  // and members are never listed for them, so their members tile opens Reports.
+  const statTiles: { label: string; value: number; icon: IconName; tone?: "brand" | "green" | "amber" | "red" | "neutral"; highlight?: boolean; onPress: () => void }[] = stats ? [
+    { label: adminArea ? "Accounts in your LGA" : "Total accounts", value: stats.users, icon: "people-outline", onPress: () => openFromTile("accounts", { role: "" }) },
+    { label: adminArea ? `Members in ${adminArea.lga}` : "Active members", value: stats.members, icon: "person-outline", onPress: () => (isSuperAdmin ? openFromTile("accounts", { role: "MEMBER" }) : openFromTile("reports")) },
+    { label: "Mentors", value: stats.counsellors, icon: "chatbubbles-outline", onPress: () => openFromTile("accounts", { role: isSuperAdmin ? "COUNSELLOR" : "" }) },
+    { label: "Administrators", value: stats.admins, icon: "shield-checkmark-outline", onPress: () => openFromTile("accounts", { role: isSuperAdmin ? "ADMIN" : "" }) },
+    { label: "Active topics", value: stats.topics, icon: "pricetags-outline", onPress: () => openFromTile("counselling", { anchor: topicsAnchor }) },
+    { label: "Open discussions", value: stats.openDiscussions, icon: "chatbubble-ellipses-outline", onPress: () => openFromTile("counselling", { anchor: unassignedAnchor }) },
+    { label: "Upcoming appointments", value: stats.appointments, icon: "calendar-outline", onPress: () => openFromTile("counselling", { anchor: appointmentsAnchor }) },
+    { label: "Ratings to review", value: stats.pendingRatings, icon: "star-half-outline", tone: "amber", highlight: stats.pendingRatings > 0, onPress: () => openFromTile("counselling", { anchor: ratingsAnchor }) },
+    { label: "Published resources", value: stats.resources, icon: "book-outline", onPress: () => openFromTile("resources") },
+    { label: "Published scholarships", value: stats.scholarships, icon: "school-outline", onPress: () => openFromTile("scholarships") },
+    { label: "Published grants", value: stats.grants ?? grants.filter((g) => g.isActive).length, icon: "cash-outline", onPress: () => openFromTile("grants") },
   ] : [];
 
   if (app.sessionLoading || !isAdminRole) return <Screen><LoadingBlock label="Opening administration…" /></Screen>;
@@ -685,7 +724,7 @@ export default function AdminDashboard() {
           {adminArea ? h(`${adminArea.lga} LGA overview`, "Mentors, mentoring activity and published content in your LGA. Members are counted, never listed.") : h("Platform overview", "A live snapshot of accounts, mentoring activity and published content across every LGA.")}
           {stats ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-              {statTiles.map((tile) => <StatTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} tone={tile.tone} highlight={tile.highlight} />)}
+              {statTiles.map((tile) => <StatTile key={tile.label} label={tile.label} value={tile.value} icon={tile.icon} tone={tile.tone} highlight={tile.highlight} onPress={tile.onPress} />)}
             </View>
           ) : null}
           {stats ? (
@@ -737,17 +776,31 @@ export default function AdminDashboard() {
         {visibleItems("users", users).map((user) => {
           // The Super Admin manages every account but their own; an LGA admin only their own LGA's mentors.
           const canManage = user.id !== app.user?.id && (isSuperAdmin || user.role === "COUNSELLOR");
+          // Delete: the same accounts, except a Super Admin's.
+          const canDelete = canManage && user.role !== "SUPER_ADMIN";
           const userArea = user.role === "ADMIN" ? (user.adminLga ? `${user.adminLga} LGA` : null) : user.role === "COUNSELLOR" ? (user.counsellorProfile?.lga ? `${user.counsellorProfile.lga} LGA` : null) : null;
           const picking = lgaPick?.user.id === user.id ? lgaPick : null;
           const startPick = (role: "ADMIN" | "COUNSELLOR") => setLgaPick({ user, role, value: role === "ADMIN" ? areaKey({ state: user.adminState, lga: user.adminLga }) : areaKey(user.counsellorProfile ?? {}) });
           return (
             <Card key={user.id} style={adminCardStyle}>
               <Row style={{ alignItems: "center", gap: 12 }}>
-                <Avatar name={user.displayName || user.email} size={44} />
+                <TappableAvatar name={user.displayName || user.email} uri={user.profile?.avatarUrl} size={44} caption={roleLabel(user.role)} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ color: colors.ink, fontWeight: "800", fontSize: 16 }}>{user.displayName || "Unnamed account"}</Text>
                   <Text style={{ color: colors.muted, fontSize: 14 }}>{user.email}</Text>
                 </View>
+                {canDelete ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${user.displayName || user.email}'s account`}
+                    disabled={anyBusy}
+                    hitSlop={4}
+                    onPress={() => void deleteAccount(user)}
+                    style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.errorBg, borderWidth: 1, borderColor: colors.errorSoftBorder, opacity: anyBusy && !isBusy(`delete-${user.id}`) ? 0.5 : pressed ? 0.8 : 1 })}
+                  >
+                    <Ionicons name={isBusy(`delete-${user.id}`) ? "hourglass-outline" : "trash-outline"} size={20} color={colors.error} />
+                  </Pressable>
+                ) : null}
               </Row>
               <View style={{ gap: 8 }}>
                 <Row style={{ gap: 8, flexWrap: "wrap" }}>
@@ -845,7 +898,7 @@ export default function AdminDashboard() {
         ))}
 
         {/* ------------------------------------------------ appointments */}
-        {h("Appointment oversight", `${adminArea ? `Appointments of members in ${lgaLabel(adminArea)}. ` : ""}Review appointment requests and their current status · ${appointments.length} records. Members and assigned mentors manage changes.`)}
+        <View ref={appointmentsAnchor} collapsable={false}>{h("Appointment oversight", `${adminArea ? `Appointments of members in ${lgaLabel(adminArea)}. ` : ""}Review appointment requests and their current status · ${appointments.length} records. Members and assigned mentors manage changes.`)}</View>
         {visibleItems("appointments", appointments).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
             <Row style={{ justifyContent: "space-between" }}>
@@ -860,7 +913,7 @@ export default function AdminDashboard() {
         {!appointments.length && !loading ? emptyCard("No appointment records yet.") : null}
 
         {/* ------------------------------------------------ discussions */}
-        {h("Unassigned mentoring discussions", `${adminArea ? `Discussions from members in ${lgaLabel(adminArea)}. ` : ""}Assign each to an available mentor${adminArea ? " from your LGA" : " from the member’s LGA"} with the matching topic and the lowest current load · ${unassignedDiscussions.length} awaiting assignment.`)}
+        <View ref={unassignedAnchor} collapsable={false}>{h("Unassigned mentoring discussions", `${adminArea ? `Discussions from members in ${lgaLabel(adminArea)}. ` : ""}Assign each to an available mentor${adminArea ? " from your LGA" : " from the member’s LGA"} with the matching topic and the lowest current load · ${unassignedDiscussions.length} awaiting assignment.`)}</View>
         {visibleItems("unassignedDiscussions", unassignedDiscussions).map((item) => (
           <Card key={item.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{item.title}</Text>
@@ -872,7 +925,7 @@ export default function AdminDashboard() {
         {!unassignedDiscussions.length && !loading ? emptyCard("There are no unassigned discussions.") : null}
 
         {/* ------------------------------------------------ ratings */}
-        {h("Mentor rating moderation", `Only approved ratings contribute to public mentor averages · ${pendingRatings.length} awaiting review.`)}
+        <View ref={ratingsAnchor} collapsable={false}>{h("Mentor rating moderation", `Only approved ratings contribute to public mentor averages · ${pendingRatings.length} awaiting review.`)}</View>
         {visibleItems("pendingRatings", pendingRatings).map((rating) => (
           <Card key={rating.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{rating.score}/5 · {rating.counsellor.user.displayName || rating.counsellor.user.email}</Text>
@@ -888,7 +941,7 @@ export default function AdminDashboard() {
         {!pendingRatings.length && !loading ? emptyCard("No ratings are waiting for moderation.") : null}
 
         {/* ------------------------------------------------ topics */}
-        {h("Mentoring topic management", isSuperAdmin ? `Create topics and control whether members can select them. Topics are shared by every LGA · ${topics.length} topics.` : `Topics are shared by every LGA, so only the Super Admin adds or switches them off. Assign them to your mentors under Mentors · ${topics.length} topics.`)}
+        <View ref={topicsAnchor} collapsable={false}>{h("Mentoring topic management", isSuperAdmin ? `Create topics and control whether members can select them. Topics are shared by every LGA · ${topics.length} topics.` : `Topics are shared by every LGA, so only the Super Admin adds or switches them off. Assign them to your mentors under Mentors · ${topics.length} topics.`)}</View>
         {isSuperAdmin ? <Card style={adminCardStyle}>
           {title("Create a mentoring topic", "Topics help members find the right mentoring support.")}
           <Field label="Topic name" value={newTopic} onChangeText={(v) => { setNewTopic(v); if (topicErrors.name) setTopicErrors((e) => ({ ...e, name: null })); }} placeholder="e.g. Career development" required maxLength={120} error={topicErrors.name} editable={!anyBusy} />
@@ -1117,7 +1170,9 @@ export default function AdminDashboard() {
         {visibleItems("auditLogs", auditLogs).map((log) => (
           <Card key={log.id} style={adminCardStyle}>
             <Text style={{ color: colors.ink, fontWeight: "800" }}>{mentorWording(log.action.replaceAll("_", " "))}</Text>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>{log.actor?.displayName || log.actor?.email || "System"} · {mentorWording(log.entityType)}{log.entityId ? ` · ${log.entityId}` : ""}</Text>
+            {/* What it was about: whose account, what changed from and to, which item. */}
+            {auditSummary(log) ? <Text style={{ color: colors.ink, fontSize: 14, lineHeight: 20 }}>{auditSummary(log)}</Text> : null}
+            <Text style={{ color: colors.muted, fontSize: 12 }}>By {log.actor?.displayName || log.actor?.email || "System"} · {mentorWording(log.entityType)}{log.entityId ? ` · ${log.entityId}` : ""}</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>{new Date(log.createdAt).toLocaleString()}</Text>
           </Card>
         ))}

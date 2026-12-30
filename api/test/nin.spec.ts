@@ -15,24 +15,36 @@ const registration = {
 };
 
 describe('NIN on registration', () => {
-  it('is required', () => {
-    expect(errorsFor(RegisterDto, registration).length).toBeGreaterThan(0);
+  it('is optional: leaving it out or empty is fine', () => {
+    expect(errorsFor(RegisterDto, registration)).toEqual([]);
+    expect(errorsFor(RegisterDto, { ...registration, nin: '' })).toEqual([]);
   });
-  it('must be exactly 11 digits; spaces and dashes are ignored', () => {
+  it('must be exactly 11 digits when given; spaces and dashes are ignored', () => {
     expect(errorsFor(RegisterDto, { ...registration, nin: '12345678901' })).toEqual([]);
     expect(errorsFor(RegisterDto, { ...registration, nin: '123 4567-8901' })).toEqual([]);
-    for (const nin of ['1234567890', '123456789012', 'ABCDEFGHIJK', '']) {
+    for (const nin of ['1234567890', '123456789012', 'ABCDEFGHIJK']) {
       expect(errorsFor(RegisterDto, { ...registration, nin })).toContain('Enter your 11-digit National Identification Number (NIN).');
     }
   });
 });
 
 describe('NIN on profile update', () => {
-  it('is optional to send, but cannot be blank or malformed', () => {
+  it('is optional; empty removes it, but a malformed one is refused', () => {
     expect(errorsFor(UpdateProfileDto, {})).toEqual([]);
     expect(errorsFor(UpdateProfileDto, { nin: '12345678901' })).toEqual([]);
-    expect(errorsFor(UpdateProfileDto, { nin: '' }).length).toBeGreaterThan(0);
+    expect(errorsFor(UpdateProfileDto, { nin: '' })).toEqual([]);
     expect(errorsFor(UpdateProfileDto, { nin: '1234' }).length).toBeGreaterThan(0);
+  });
+
+  it('an empty NIN clears the stored one', async () => {
+    const upsert = jest.fn(async (_args: unknown) => ({}));
+    const tx = { user: { update: jest.fn() }, userProfile: { upsert }, auditLog: { create: jest.fn(async () => ({})) } };
+    const prisma = {
+      user: { findUnique: jest.fn(async () => ({ id: 'u1', profile: { profileData: { lga: 'Ikeja', nin: '12345678901' } } })) },
+      $transaction: jest.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    };
+    await new ProfileService(prisma as never, {} as never).updateProfile('u1', { nin: '' });
+    expect((upsert.mock.calls[0][0] as any).update.profileData).toEqual({ lga: 'Ikeja', nin: null });
   });
 
   it('is stored inside the profile data alongside the existing details', async () => {

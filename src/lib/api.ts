@@ -315,7 +315,8 @@ export async function apiRegister(input: {
   lga: string;
   lcda: string;
   school?: string;
-  nin: string;
+  /** Optional (December 2026 review). */
+  nin?: string;
   categoryId: string;
   subcategoryId: string;
   /** The policy version the person accepted at sign-up (both statements ticked). */
@@ -540,14 +541,17 @@ export type AdminUser = {
   /** The LGA an Admin manages. */
   adminState?: string | null; adminLga?: string | null;
   counsellorProfile?: { availability: string; averageRating: number | null; ratingCount: number; state?: string | null; lga?: string | null; topics: { topic: { id: string; name: string } }[] } | null;
-  profile?: { category: { name: string } | null; subcategory: { name: string } | null } | null;
+  profile?: { avatarUrl?: string | null; category: { name: string } | null; subcategory: { name: string } | null } | null;
 };
 export type AdminTopic = { id: string; name: string; description: string | null; isActive: boolean; _count: { counsellors: number; discussions: number } };
 export type DiscussionTopic = { id: string; name: string; description: string | null };
+/** The other person in a discussion or appointment, with their profile picture (missing from older API versions). */
+export type PersonRef = { id: string; displayName: string | null; email?: string; profile?: { avatarUrl: string | null } | null };
+export const avatarOf = (person?: PersonRef | null) => person?.profile?.avatarUrl ?? null;
 export type DiscussionRecord = {
   id: string; title: string; status: string; createdAt: string; updatedAt: string;
-  topic: { id: string; name: string }; creator?: { id: string; displayName: string | null };
-  assignments?: { counsellor: { user: { id: string; displayName: string | null } } }[];
+  topic: { id: string; name: string }; creator?: PersonRef;
+  assignments?: { counsellor: { user: PersonRef } }[];
   _count?: { messages: number };
   /** Messages from the other side not seen yet (missing from older API versions). */
   unreadCount?: number;
@@ -612,10 +616,12 @@ export const apiCreateActivity = (type: "CAREER_ASSESSMENT" | "WELLBEING_CHECKIN
 export const apiUpdateActivity = (id: string, type: "CAREER_ASSESSMENT" | "WELLBEING_CHECKIN" | "PERSONAL_GOAL", payload: Record<string, unknown>) => apiRequest<ActivityRecord>(`/activities/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ type, payload }) }, true);
 export const apiListNotifications = () => apiRequest<UserNotification[]>("/activities/notifications", {}, true);
 export const apiMarkNotificationRead = (id: string) => apiRequest<{ success: boolean }>(`/activities/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }, true);
-export type AppointmentRecord = { id: string; status: string; startsAt: string; endsAt: string; notes: string | null; rescheduledById?: string | null; topic: { id: string; name: string } | null; member?: { id: string; displayName: string | null; email?: string }; counsellor: { user: { id: string; displayName: string | null; email?: string } } };
+export type AppointmentRecord = { id: string; status: string; startsAt: string; endsAt: string; notes: string | null; rescheduledById?: string | null; topic: { id: string; name: string } | null; member?: PersonRef; counsellor: { user: PersonRef } };
 export const apiListAppointments = () => apiRequest<AppointmentRecord[]>("/appointments", {}, true);
 export const apiCreateAppointment = (input: { topicId: string; startsAt: string; endsAt: string; notes?: string }) => apiRequest<AppointmentRecord>("/appointments", { method: "POST", body: JSON.stringify(input) }, true);
 export const apiUpdateAppointmentStatus = (id: string, status: "CONFIRMED" | "COMPLETED" | "CANCELLED" | "NO_SHOW") => apiRequest<AppointmentRecord>(`/appointments/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }, true);
+/** Deletes an account (trash icon). The server checks the admin may delete it and records it in the audit trail. */
+export const apiAdminDeleteAccount = (userId: string) => apiRequest<{ deleted: boolean; id: string }>(`/admin/users/${encodeURIComponent(userId)}`, { method: "DELETE" }, true);
 export const apiAdminSetAccountStatus = (userId: string, status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED") => apiRequest(`/admin/users/${encodeURIComponent(userId)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }, true);
 export const apiAdminInviteCounsellor = (email: string, topicIds: string[], area?: LgaRef) => apiRequest<{ message: string }>("/admin/counsellors/invitations", { method: "POST", body: JSON.stringify({ ...(area ?? {}), email: email.trim().toLowerCase(), topicIds }) }, true);
 /** `status` is PENDING_APPROVAL when a counsellor shared the invitation (an administrator approves it next). */
@@ -674,6 +680,9 @@ export const apiAdminRenameLga = (state: string, lga: string, newLga: string) =>
 /** Registration: active LGAs (each with at least one active LCDA). */
 export type ActiveLga = { state: string; lga: string; lcdaCount: number };
 export const apiGetServiceLgas = () => apiRequest<{ lgas: ActiveLga[] }>("/membership/lgas");
+/** One row of the single sign-up list: an LGA's own council area or an LCDA, and whether sign-up is open there. */
+export type SignUpArea = { state: string; lga: string; lcda: string; open: boolean };
+export const apiGetSignUpAreas = () => apiRequest<{ areas: SignUpArea[]; openCount: number }>("/membership/areas");
 /** Registration: only the active LCDAs that belong to the chosen LGA. */
 export type ActiveLcda = { id: string; state: string; lga: string; lcda: string };
 export const apiGetServiceLcdas = (state: string, lga: string) => apiRequest<{ lcdas: ActiveLcda[] }>(`/membership/lcdas?state=${encodeURIComponent(state)}&lga=${encodeURIComponent(lga)}`);

@@ -27,6 +27,17 @@ export type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 /* ------------------------------------------------------------------ Screen */
 
+/**
+ * Scrolls a Screen's scroll view so `target` (a section) sits near the top. Used by tiles that jump to a section
+ * further down the same screen. Does nothing if either isn't on screen yet.
+ */
+export function scrollToView(scroll: React.RefObject<ScrollView | null>, target: React.RefObject<View | null>, offset = spacing.lg) {
+  const view = scroll.current as (ScrollView & { getInnerViewRef?: () => unknown; getInnerViewNode?: () => unknown }) | null;
+  const inner = view?.getInnerViewRef?.() ?? view?.getInnerViewNode?.();
+  if (!view || !inner || !target.current) return;
+  target.current.measureLayout(inner as never, (_x, y) => view.scrollTo({ y: Math.max(0, y - offset), animated: true }), () => undefined);
+}
+
 /** How far the first card under a full-bleed hero rides up over the hero's lower edge. */
 export const HERO_OVERLAP = spacing.xxl;
 
@@ -708,6 +719,7 @@ export function StatTile({
   tone = "brand",
   hint,
   highlight = false,
+  onPress,
 }: {
   label: string;
   value: string | number;
@@ -716,20 +728,38 @@ export function StatTile({
   hint?: string;
   /** Draws the border in the accent colour to flag items that need attention. */
   highlight?: boolean;
+  /** Makes the tile a button that opens what the number counts (shown with an arrow in the corner). */
+  onPress?: () => void;
 }) {
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${label}: ${value}${hint ? `, ${hint}` : ""}`}
-      style={[styles.stat, highlight && { borderColor: colors.warning, backgroundColor: colors.warningSoftBg }]}
-    >
-      {icon ? <IconBadge icon={icon} tone={tone} size={36} /> : null}
+  const body = (
+    <>
+      {icon || onPress ? (
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
+          {icon ? <IconBadge icon={icon} tone={tone} size={36} /> : <View />}
+          {onPress ? <Ionicons name="arrow-forward" size={18} color={colors.muted} /> : null}
+        </View>
+      ) : null}
       <View style={{ gap: 1 }}>
         <Text style={{ color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: "900", letterSpacing: -0.5 }}>{value}</Text>
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 16 }}>{label}</Text>
         {hint ? <Text style={{ color: colors.muted, fontSize: 12 }}>{hint}</Text> : null}
       </View>
-    </View>
+    </>
+  );
+  const tileStyle = [styles.stat, highlight && { borderColor: colors.warning, backgroundColor: colors.warningSoftBg }];
+  if (!onPress) {
+    return <View accessible accessibilityLabel={`${label}: ${value}${hint ? `, ${hint}` : ""}`} style={tileStyle}>{body}</View>;
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}${hint ? `, ${hint}` : ""}`}
+      accessibilityHint="Opens the details"
+      onPress={onPress}
+      style={({ pressed }) => [...tileStyle, pressed && styles.pressed]}
+    >
+      {body}
+    </Pressable>
   );
 }
 

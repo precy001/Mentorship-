@@ -15,6 +15,8 @@ import {
 } from "@/src/lib/receipts";
 import { playSound, preloadSounds, stopSounds, useConversationSounds } from "@/src/lib/sounds";
 import { useTheme } from "@/src/context/ThemeContext";
+import { PersonRow } from "@/src/components/PersonViewer";
+import { avatarOf } from "@/src/lib/api";
 
 const MESSAGE_MAX = 5000;
 type Conversation = DiscussionRecord & { messages: DiscussionMessage[] };
@@ -224,6 +226,9 @@ export default function DiscussionDetail() {
 
   const closed = discussionIsClosed(discussion.status);
   const isMember = app.user?.role === "member";
+  // The other person: a member sees their mentor, a mentor (or admin) sees the member. Tap to view their photo.
+  const mentor = discussion.assignments?.[0]?.counsellor.user;
+  const otherPerson = isMember ? mentor : discussion.creator;
   const canSend = !!message.trim();
 
   // With the message box docked, this wrapper lifts it above the keyboard. A closed discussion has no message box,
@@ -250,6 +255,9 @@ export default function DiscussionDetail() {
           <Pill label={humanize(discussion.status)} tone={discussionTone(discussion.status)} />
           <Text style={{ color: colors.muted, fontSize: 12 }}>Started {formatDateTime(discussion.createdAt)}</Text>
         </View>
+        {otherPerson
+          ? <PersonRow name={otherPerson.displayName} uri={avatarOf(otherPerson)} label={isMember ? "Your mentor" : "Member"} />
+          : isMember && !closed ? <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20 }}>A mentor will be assigned to you soon.</Text> : null}
         {!closed ? <Button
           title={isMember ? "Cancel discussion" : "Complete discussion"}
           variant={isMember ? "dangerSoft" : "secondary"}
